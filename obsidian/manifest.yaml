@@ -1,0 +1,81 @@
+# generiert von main.py --publish – Struktur im Modul-Code ändern
+schema_version: 1
+id: card-arena
+name: Card Arena
+icon: gamepad
+color: "#3b82f6"
+description: "Ladder mit lernender KI oder Merge-Modus je Account, dazu Clan-Krieg und Anfragen – nie Gems, nie Ladder auf geschützten Accounts."
+game_package: ""
+bot:
+  version: "2.0.0"
+  protocol_version: 1
+  heartbeat_interval_s: 10
+  compatible_schemas:
+    settings: [1]
+    state: [1]
+    preset: [1]
+    data: [1]
+  launch:
+    command: "{bots_path}/{game}/.venv/Scripts/python.exe"
+    cwd: "{bots_path}/{game}"
+    env:
+      PYTHONIOENCODING: utf-8
+    args:
+      - "-u"
+      - "{bots_path}/{game}/main.py"
+      - "--game"
+      - "{game}"
+      - "--account"
+      - "{account}"
+      - "--profile"
+      - "{profile}"
+  discover:
+    command: "{bots_path}/{game}/.venv/Scripts/python.exe"
+    cwd: "{bots_path}/{game}"
+    env:
+      PYTHONIOENCODING: utf-8
+    args: ["-u", "{bots_path}/{game}/main.py", "--game", "{game}", "--discover"]
+features:
+  just_play: true
+  custom: true
+  live_control: true
+  history: true
+  debug: true
+  flow: true
+settings_schema: settings-schema.yaml
+data_sources:
+  modes: data/modes.md
+  cards: data/cards.md
+  troops: data/troops.md
+presets: [just_play]
+force_tasks:
+  - { id: discovery, label: Accounts prüfen, description: Emulator-Profile nach Spiel-Accounts durchsuchen (nur lesen) }
+  - { id: requests, label: Jetzt Karten anfordern, description: An der nächsten sicheren Stelle in der Lobby anfordern (falls das Spiel es erlaubt) }
+  - { id: clan_war, label: Clan-Krieg jetzt prüfen, description: An der nächsten sicheren Stelle den Kriegstag prüfen und freie Kämpfe spielen }
+game_actions:
+  - id: clankrieg
+    label: Clankriegsmodus
+    icon: gamepad
+    description: "Alle Accounts nacheinander starten, nur Clan-Krieg spielen (nie Ladder), danach jeden wieder stoppen und das Spiel schließen. Laufende Bots werden vorher gestoppt."
+    confirm: "Clankriegsmodus starten? Laufende Bots dieses Spiels (auch Merge) werden dafür gestoppt."
+    args: ["-u", "{bots_path}/{game}/main.py", "--game", "{game}", "--aktion", clankrieg]
+status_metrics:
+  - { key: anfragen_heute, label: Anfragen heute }
+  - { key: war_battles_left, label: Kriegskämpfe offen }
+  - { key: trophies, label: Pokale, goal_key: trophies_goal }
+  - { key: wins_today, label: Siege heute }
+  - { key: losses_today, label: Niederlagen heute }
+  - { key: unklar_heute, label: Ungewertet heute }
+  - { key: kombo_spiele_heute, label: Kombo-Spiele heute }
+  - { key: platz_letzter, label: Letzter Platz }
+  - { key: platz_schnitt, label: "Ø Platz (20)" }
+  - { key: episoden, label: Gelernte Matches }
+watchdog:
+  heartbeat_timeout_s: 35
+  stuck_after_s: 600
+  no_progress_after_s: 2700
+  progress_keys: [matches_played]
+  max_restarts_per_hour: 3
+emulator:
+  adapter: mumu
+  package: ""

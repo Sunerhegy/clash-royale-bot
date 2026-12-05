@@ -1,0 +1,84 @@
+# generiert von main.py --publish – Struktur im Modul-Code ändern
+schema_version: 1
+game: card-arena
+name: just_play
+label: Just Play
+description: "Ladder-Accounts: Anfrage, Clan-Krieg, dann Ladder mit lernender KI. Merge-Accounts: Anfrage, Clan-Krieg (freie Decks), dazwischen Merge-Modus. Nie Gems, nie Ladder auf geschützten Accounts."
+highlights: [allgemein.reihenfolge, ladder.aktiv, clan_war.aktiv, requests.aktiv, allgemein.spielzeit_aktiv]
+values:
+  allgemein:
+    modus: ""
+    reihenfolge:
+      - { id: requests, enabled: false }
+      - { id: clan_war, enabled: false }
+      - { id: ladder, enabled: true }
+      - { id: merge, enabled: true }
+    start_staffelung_s: 80
+    lastgrenze: 80
+    spielzeit_aktiv: false
+    spielzeit:
+      from: "08:00"
+      to: "23:30"
+    erkennung_intervall_min: 30
+  requests:
+    aktiv: false
+    karte: []
+  clan_war:
+    aktiv: false
+    intervall_h: 3
+  ladder:
+    aktiv: true
+    ziel: 0
+    untergrenze: 0
+    neustart_nach_fehler_s: 30
+  merge:
+    handy_pruefen_s: 60
+  training:
+    ergebnis_training: true
+    profi_berater: aus
+    detektor: true
+mode_loop:
+  start: start
+  nodes:
+    - { id: start, label: Start, kind: start }
+    - { id: startfenster, label: Startfenster (GPU), kind: wait, description: "Gestaffelter Start: zwischen zwei Bot-Starts liegt eine Mindestpause" }
+    - { id: selbstheilung, label: Selbstheilung, kind: action, description: "Emulator/Spiel öffnen, zurück in die Lobby – sonst Frage mit Bild" }
+    - id: lobby
+      label: "Lobby – was ist dran?"
+      kind: check
+      description: "Sichere Stelle: Pause, Befehle, Accounts prüfen, dann das erste fällige Modul"
+    - { id: discovery, label: Accounts prüfen, kind: action, description: Emulator-Profile nach Spiel-Accounts durchsuchen (nur lesen) }
+    - { id: pause_lobby, label: Geparkt (Pause/Zeitfenster), kind: wait, description: "Laufendes Match fertig, dann in der Lobby warten" }
+    - { id: warten, label: Warten, kind: wait, description: "Nichts fällig – kurz warten, dann neu prüfen" }
+    - { id: ladder, label: "Pokalspiel: Kämpfen", kind: mode, description: "In der Lobby „Kämpfen“ tippen (nur Pokal-Accounts)", mode: ladder }
+    - { id: ladder_match, label: Match läuft, kind: action, description: "Karten spielen: Taktik, Profi-Berater, Policy" }
+    - { id: ergebnis, label: Ergebnis + Belohnungen, kind: action, description: "Sieg/Niederlage werten, lernen (TRAIN), Belohnungen wegtippen" }
+    - { id: merge, label: "Merge-Modus: Kämpfen", kind: mode, description: "Nur mit Merge-Stern neben „Kämpfen“", mode: merge }
+    - { id: mt_platzierung, label: Platzierungsphase, kind: action, description: "Einheiten kaufen, verkaufen und aufstellen" }
+    - { id: mt_kampf, label: Kampfphase, kind: action }
+    - { id: mt_ergebnis, label: Ergebnis / Platz, kind: action }
+    - { id: mt_handy, label: Anderes Gerät verbunden, kind: wait, description: "Nutzer spielt am Handy – nie „Neu laden“, warten" }
+    - { id: mt_halt, label: Falscher Modus, kind: wait, description: Lobby nicht auf Merge-Modus – Frage an dich }
+  edges:
+    - { from: start, to: startfenster }
+    - { from: startfenster, to: lobby, kind: if, label: Emulator und Spiel bereit }
+    - { from: startfenster, to: selbstheilung, kind: else, label: nicht bereit }
+    - { from: selbstheilung, to: lobby }
+    - { from: lobby, to: discovery, kind: if, label: Prüfzeit / Befehl }
+    - { from: discovery, to: lobby }
+    - { from: lobby, to: pause_lobby, kind: if, label: Pause / außerhalb Zeitfenster }
+    - { from: pause_lobby, to: lobby }
+    - { from: ladder, to: ladder_match }
+    - { from: ladder_match, to: ergebnis }
+    - { from: ergebnis, to: lobby }
+    - { from: lobby, to: ladder, kind: if, label: "1. fällig" }
+    - { from: merge, to: mt_platzierung }
+    - { from: mt_platzierung, to: mt_kampf }
+    - { from: mt_kampf, to: mt_platzierung, kind: if, label: nächste Runde }
+    - { from: mt_kampf, to: mt_ergebnis, kind: else, label: Spiel vorbei }
+    - { from: mt_ergebnis, to: lobby }
+    - { from: mt_handy, to: lobby }
+    - { from: mt_halt, to: lobby }
+    - { from: lobby, to: merge, kind: if, label: "2. fällig" }
+    - { from: lobby, to: warten, kind: else, label: nichts fällig }
+    - { from: warten, to: lobby }

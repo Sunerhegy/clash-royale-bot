@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="260" viewBox="0 0 1200 260" role="img" aria-label="Card Arena Bot – Plays a real-time card battler – ladder or merge mode per account.">
+  <title>Card Arena Bot</title>
+  <style>
+    text { font-family: 'Segoe UI Variable Text','Segoe UI',-apple-system,BlinkMacSystemFont,Inter,'Helvetica Neue',Arial,sans-serif; }
+    .mono { font-family: 'Cascadia Code','SF Mono',Consolas,Menlo,'Liberation Mono',monospace; }
+    .in { opacity: 0; animation: in .7s cubic-bezier(0.22,1,0.36,1) forwards; }
+    .lamp { opacity: 0; animation: lamp .6s cubic-bezier(0.22,1,0.36,1) 1s forwards; }
+    .draw { stroke-dasharray: 1200; stroke-dashoffset: 1200; animation: draw 1.4s cubic-bezier(0.22,1,0.36,1) forwards; }
+    @keyframes in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+    @keyframes lamp { 0% { opacity: 0; } 60% { opacity: 1; } 75% { opacity: .55; } 100% { opacity: 1; } }
+    @keyframes draw { to { stroke-dashoffset: 0; } }
+    @media (prefers-reduced-motion: reduce) {
+      .in, .lamp { animation: none; opacity: 1; }
+      .draw { animation: none; stroke-dashoffset: 0; }
+      .run { display: none; }
+    }
+  </style>
+  <rect x=".5" y=".5" width="1199" height="259" rx="16" fill="#19191b" stroke="#ededed" stroke-opacity=".08"/>
+  <text class="mono in" x="48" y="60" font-size="13" fill="#85858b">github.com/Sunerhegy/card-arena-bot</text>
+  <circle class="in" cx="1087.2" cy="55.5" r="7" fill="#141415" stroke="#ededed" stroke-opacity=".1"/>
+  <circle class="lamp" cx="1087.2" cy="55.5" r="4.5" fill="#7cc59a"/>
+  <text class="mono in" x="1152" y="60" text-anchor="end" font-size="13" fill="#a1a1a6">active</text>
+  <text class="in" style="animation-delay:.12s" x="46" y="121" font-size="52" font-weight="500" fill="#ededed">Card Arena Bot</text>
+  <text class="in" style="animation-delay:.26s" x="48" y="160" font-size="20" fill="#a1a1a6">Plays a real-time card battler – ladder or merge mode per account.</text>
+  <text class="mono in" style="animation-delay:.4s" x="48" y="192" font-size="12" fill="#85858b">Python · PyTorch · OpenCV</text>
+  <text class="mono in" style="animation-delay:.4s" x="1152" y="192" text-anchor="end" font-size="12" fill="#626268">by Sunerhegy</text>
+  <line class="draw" x1="48" y1="216" x2="1152" y2="216" stroke="#333336" stroke-width="1.5"/><line class="in" style="animation-delay:0.25s" x1="48" y1="212" x2="48" y2="220" stroke="#333336" stroke-width="1.5"/><line class="in" style="animation-delay:0.29s" x1="140" y1="212" x2="140" y2="220" stroke="#333336" stroke-width="1.5"/><line class="in" style="animation-delay:0.33s" x1="232" y1="212" x2="232" y2="220" stroke="#333336" stroke-width="1.5"/><line class="in" style="animation-delay:0.37s" x1="324" y1="212" x2="324" y2="220" stroke="#333336" stroke-width="1.5"/><line class="in" style="animation-delay:0.41s" x1="416" y1="212" x2="416" y2="220" stroke="#333336" stroke-width="1.5"/><line class="in" style="animation-delay:0.45s" x1="508" y1="212" x2="508" y2="220" stroke="#333336" stroke-width="1.5"/><line class="in" style="animation-delay:0.49s" x1="600" y1="212" x2="600" y2="220" stroke="#333336" stroke-width="1.5"/><line class="in" style="animation-delay:0.53s" x1="692" y1="212" x2="692" y2="220" stroke="#333336" stroke-width="1.5"/><line class="in" style="animation-delay:0.57s" x1="784" y1="212" x2="784" y2="220" stroke="#333336" stroke-width="1.5"/><line class="in" style="animation-delay:0.61s" x1="876" y1="212" x2="876" y2="220" stroke="#333336" stroke-width="1.5"/><line class="in" style="animation-delay:0.65s" x1="968" y1="212" x2="968" y2="220" stroke="#333336" stroke-width="1.5"/><line class="in" style="animation-delay:0.69s" x1="1060" y1="212" x2="1060" y2="220" stroke="#333336" stroke-width="1.5"/><line class="in" style="animation-delay:0.73s" x1="1152" y1="212" x2="1152" y2="220" stroke="#333336" stroke-width="1.5"/>
+  <circle class="run" r="2.5" fill="#6fb9e2" opacity="0"><animateMotion dur="9s" begin="1.6s" repeatCount="indefinite" path="M48,216 L1152,216"/><animate attributeName="opacity" dur="9s" begin="1.6s" repeatCount="indefinite" values="0;.9;.9;0" keyTimes="0;.08;.9;1"/></circle>
+</svg>

@@ -1,0 +1,57 @@
+{
+  "_comment": "Copy to config.local.json (the installer does this). One entry per account; mode: ladder | merge | off.",
+  "app_package": "",
+  "app_activity": "",
+  "emulator": {
+    "mumu_path": "",
+    "excluded_instances": []
+  },
+  "notify": {
+    "ntfy_topic": ""
+  },
+  "accounts": [
+    {
+      "id": "account-1",
+      "name": "Account 1",
+      "emulator": {
+        "instance": 0,
+        "android_user": 0,
+        "adb": "127.0.0.1:16384"
+      },
+      "mode": "ladder",
+      "protected": false,
+      "request_card": "",
+      "ladder": {
+        "slot": "1",
+        "trophy_goal": 0,
+        "trophy_floor": 0,
+        "deck": [],
+        "card_levels": {},
+        "war_decks": {},
+        "war_levels": {},
+        "more_elite_barbarians": false,
+        "window_title": ""
+      }
+    },
+    {
+      "id": "account-2",
+      "name": "Account 2",
+      "emulator": {
+        "instance": 0,
+        "android_user": 10,
+        "adb": "127.0.0.1:16384"
+      },
+      "mode": "merge",
+      "protected": true,
+      "request_card": "",
+      "merge": {
+        "hero": "",
+        "trophy_floor": 0,
+        "trophy_goal": 0,
+        "experimental": false,
+        "unit_levels": {},
+        "unit_level_default": 1
+      }
+    }
+  ]
+}

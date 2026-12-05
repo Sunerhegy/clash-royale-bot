@@ -1,0 +1,15 @@
+# Project card for the Sunerhegy GitHub profile (read daily by the profile workflow).
+
+name: Card Arena Bot
+slug: card-arena-bot
+category: game-automation
+tagline: Plays a real-time card battler – ladder or merge mode per account.
+highlights:
+  - Two engines, one core – switch mode per account live
+  - YOLO troop detection in 74 ms on the GPU
+  - Merge mode learns after every game (bandits)
+tech: [python, pytorch, opencv]
+status: active
+platform: android
+diagram_sub: "Python · MuMu · ADB"
+order: 4

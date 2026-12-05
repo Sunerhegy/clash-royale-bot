@@ -1,0 +1,75 @@
+# --- Sunerhegy-Basis: in die .gitignore jedes öffentlichen Repos übernehmen und projektspezifisch ergänzen ---
+# Umgebungen / Caches
+.venv/
+venv/
+node_modules/
+__pycache__/
+*.pyc
+dist/
+build/
+# Laufzeit- und Nutzerdaten (entstehen beim Benutzen, gehören nie ins Repo)
+logs/
+*.log
+debug/
+screenshots/
+*.sqlite
+*.db
+# Private Einstellungen / Zugangsdaten
+.env
+.env.*
+*.local.*
+config.local.json
+push_topic*.txt
+# Backups / Arbeitsstände
+*.bak*
+*_vor*.py
+*.orig
+# KI-Arbeitsnotizen
+CLAUDE.md
+AGENTS.md
+.claude/
+# System
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# --- card-arena-bot ---
+config.local.backup.json
+# runtime data: only the shipped templates and the .gitkeep folders belong in the repo
+runtime/*.json
+runtime/backup_fixes/
+runtime/simulator_alt/
+runtime/zeitplan/
+runtime/logs/
+runtime/models/*
+!runtime/models/checkpoints/
+runtime/models/checkpoints/*
+!runtime/models/checkpoints/.gitkeep
+runtime/third_party/*
+!runtime/third_party/.gitkeep
+runtime/fortschritt/*
+!runtime/fortschritt/.gitkeep
+runtime/locks/*
+!runtime/locks/.gitkeep
+runtime/data/*.json
+runtime/data/*.jsonl
+runtime/data/dashboard/*
+!runtime/data/dashboard/.gitkeep
+runtime/data/raw_frames/*
+!runtime/data/raw_frames/.gitkeep
+runtime/data/card_templates/krieg/*
+!runtime/data/card_templates/krieg/.gitkeep
+runtime/data/card_templates/kandidaten/
+runtime/data/clan_aufgaben.json
+runtime/data/clankrieg_modus/
+runtime/data/kalibrierung/
+runtime/data/labels/
+runtime/data/recordings/
+runtime/data/viel_glueck/
+runtime/data/merge/ki/
+runtime/data/merge/analyse/
+runtime/data/merge/bilder/
+runtime/data/merge/*.json
+runtime/data/merge/stop_*.txt
+obsidian/accounts/*
+!obsidian/accounts/account-1.md

@@ -1,0 +1,181 @@
+# generiert von main.py --publish – Struktur im Modul-Code ändern
+schema_version: 1
+game: card-arena
+sections:
+  - id: allgemein
+    label: Allgemein
+    icon: settings
+    description: "Reihenfolge der Spielmodi und Grundverhalten. Der Modus des Accounts (Ladder, Merge oder Aus) wählt das Spielmodul."
+    fields:
+      - key: allgemein.modus
+        type: dropdown
+        label: Modus
+        default: ""
+        options:
+          - { value: "", label: Aus Konfigurationsdatei }
+          - { value: ladder, label: Ladder, description: Pokalspiele }
+          - { value: merge, label: Merge, description: Merge-Auto-Battler }
+          - { value: "off", label: Aus, description: Account wird nicht gespielt }
+        help: "Gilt ab dem nächsten Spiel, ohne Neustart. Geschützte Accounts spielen nie Ladder."
+      - key: allgemein.reihenfolge
+        type: ordered-list
+        label: Reihenfolge der Spielmodi
+        items_from:
+          source: modes
+          filter:
+            art: modus
+        allow_disable: true
+        default:
+          - { id: requests, enabled: false }
+          - { id: clan_war, enabled: false }
+          - { id: ladder, enabled: true }
+          - { id: merge, enabled: true }
+        help: Von oben nach unten läuft das erste fällige Modul. Ladder und Merge-Modus laufen dauerhaft und geben an sicheren Stellen (Lobby) ab.
+      - key: allgemein.start_staffelung_s
+        type: number
+        label: Start-Staffelung (GPU)
+        default: 80
+        min: 0
+        max: 600
+        unit: s
+        help: "Mindestabstand zwischen zwei Bot-Starts: drei Erkennungen gleichzeitig laden sprengt die GPU. 0 = aus."
+      - key: allgemein.lastgrenze
+        type: number
+        label: Lastgrenze CPU/GPU
+        default: 80
+        min: 30
+        max: 80
+        unit: "%"
+        help: "Darüber bremst der Bot. Höchstens 80 % (fest im Code)."
+      - { key: allgemein.spielzeit_aktiv, type: toggle, label: Nur in einem Zeitfenster spielen, default: false }
+      - key: allgemein.spielzeit
+        type: time-range
+        label: Spielzeit
+        default:
+          from: "08:00"
+          to: "23:30"
+        visible_if:
+          field: allgemein.spielzeit_aktiv
+          truthy: true
+        help: Außerhalb spielt der Bot das laufende Match fertig und parkt in der Lobby.
+      - key: allgemein.erkennung_intervall_min
+        type: number
+        label: Accounts prüfen alle
+        default: 30
+        min: 0
+        max: 1440
+        unit: min
+        help: "Nur in der Lobby. 0 = nur beim Start und per Knopf."
+  - id: requests
+    label: Karten anfordern
+    icon: chat
+    description: "Im Clan Karten anfordern (Karte je Account: request_card in config.local.json)."
+    collapsed: true
+    fields:
+      - { key: requests.aktiv, type: toggle, label: Karten anfordern, default: false }
+      - key: requests.karte
+        type: troop-picker
+        label: Karte
+        source: troops
+        multiple: false
+        max_items: 1
+        default: []
+        empty_hint: Standard des Accounts (request_card in config.local.json)
+        help: "Für jede Karte braucht der Bot einmal eine Vorlage aus dem Anfrage-Gitter (runtime/data/card_templates/clan/anfrage_<id>.png). Fehlt sie, fordert er nichts an."
+  - id: clan_war
+    label: Clan-Krieg
+    icon: flag
+    description: "Clan-Krieg: offene Kriegskämpfe spielen (nur freie Decks, kostet keine Pokale)."
+    collapsed: true
+    fields:
+      - { key: clan_war.aktiv, type: toggle, label: Clan-Krieg spielen, default: false }
+      - key: clan_war.intervall_h
+        type: number
+        label: "Merge accounts: check war every"
+        default: 3
+        min: 1
+        max: 24
+        unit: h
+        help: "Auf den Pokal-Accounts prüft die Engine selbst (Kriegstag, offene Kämpfe)."
+  - id: ladder
+    label: Pokalspiele
+    icon: start
+    description: "Spielt Pokalspiele (Ladder) mit der lernenden KI; in der Lobby zuerst Anfrage und Clan-Krieg."
+    collapsed: true
+    fields:
+      - key: ladder.aktiv
+        type: toggle
+        label: Pokalspiele spielen
+        default: true
+        help: "Aus: der Bot tippt nie „Kämpfen“, erledigt aber weiter Anfrage und Clan-Krieg in der Lobby."
+      - key: ladder.ziel
+        type: number
+        label: Pokal-Ziel
+        default: 0
+        min: 0
+        max: 10000
+        unit: Pokale
+        help: "Nur Anzeige (Fortschrittsbalken). 0 = Standard des Accounts (config.local.json: ladder.trophy_goal)."
+      - key: ladder.untergrenze
+        type: number
+        label: Pokal-Untergrenze
+        default: 0
+        min: 0
+        max: 10000
+        unit: Pokale
+        help: "Darunter keine Pokalspiele mehr, nur noch Clan-Aufgaben. 0 = aus. Zusaetzlich gilt die Untergrenze aus config.local.json (ladder.trophy_floor)."
+      - { key: ladder.neustart_nach_fehler_s, type: number, label: Neustart der Engine nach Fehler, default: 30, min: 5, max: 600, unit: s }
+  - id: merge
+    label: Merge-Modus
+    icon: flow
+    description: Spielt Merge-Modus auf Merge-Accounts (nie Pokalspiele).
+    collapsed: true
+    fields:
+      - key: merge.handy_pruefen_s
+        type: number
+        label: "Anderes Gerät: neu prüfen alle"
+        default: 60
+        min: 15
+        max: 900
+        unit: s
+        help: "„Ein anderes Gerät verbindet sich“: der Bot tippt nie „Neu laden“. Er fragt dich und prüft in diesem Abstand, ob du wieder frei gegeben hast."
+  - id: training
+    label: Lernen und Erkennung
+    icon: history
+    description: Wie die Pokal-KI lernt und was sie zur Erkennung lädt (nur Pokal-Accounts).
+    collapsed: true
+    fields:
+      - key: training.ergebnis_training
+        type: toggle
+        label: Nach jedem Match lernen
+        default: true
+        help: "Die Policy lernt nur aus Ergebnissen, die direkt vom Ergebnisbildschirm gelesen wurden. Aus: gezählt und protokolliert wird weiter, die Policy bleibt unverändert."
+      - key: training.profi_berater
+        type: dropdown
+        label: Profi-Berater
+        default: aus
+        required: true
+        options:
+          - { value: aus, label: aus (nicht laden) }
+          - { value: protokoll, label: nur protokollieren }
+          - { value: rueckfall, label: "spielt, wo die Taktik keine Meinung hat" }
+        help: "Netz aus 2,5 Mio. Zügen echter Hog-Spieler. Änderung gilt ab dem nächsten Start."
+      - key: training.detektor
+        type: toggle
+        label: Truppen-Detektor (GPU)
+        default: true
+        help: "Erkennt gegnerische Truppen. Kostet GPU – aus = flüssiger, aber ohne Gegnererkennung. Änderung gilt ab dem nächsten Start."
+  - id: sicherheit
+    label: Sicherheit (fest im Code)
+    icon: lock
+    description: Diese Regeln sind keine Einstellungen – der Code erzwingt sie immer.
+    collapsed: true
+    fields:
+      - key: sicherheit._gesperrt
+        type: toggle
+        label: Feste Regeln aktiv
+        default: true
+        disabled_if:
+          field: sicherheit._gesperrt
+          truthy: false
+        help: "Nie Gems ausgeben, nie etwas kaufen, nie Pass-Belohnungen abholen · Geschützte Accounts: nie Ladder-Spiele (nur Merge-Modus, Clan-Krieg mit freien Decks, Anfragen) · Unter der Pokal-Untergrenze des Accounts (config.local.json) keine Ladder-Spiele · „Ein anderes Gerät verbindet sich“: nie „Neu laden“ tippen · Startet sich nie selbst und keine anderen Accounts; STOP beendet nur den Bot – Spiel und Emulator bleiben offen · Ausgeschlossene MuMu-Instanzen werden nie angefasst; CPU/GPU höchstens 80 %"
