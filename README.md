@@ -1,19 +1,19 @@
 <p align="center">
-  <img src=".sunerhegy/banner.svg" alt="Card Arena Bot" width="100%" />
+  <img src=".sunerhegy/banner.svg" alt="Clash Royale Bot" width="100%" />
 </p>
 
 <p align="center"><samp>Windows 10/11 · Python 3.12 · MuMu Player 12 · NVIDIA GPU · MIT · 100% vibe coded</samp></p>
 <p align="center"><samp><b>English</b> · <a href="README.de.md">Deutsch</a></samp></p>
 
-A bot for the ladder mode of a real-time card battler and for its merge auto-battler mode, running on MuMu Player. Each account gets its own mode: ladder, merge or off. You can switch the mode in the [Bot Control Center](https://github.com/Sunerhegy/bot-control-center) between two matches, without a restart. If the dashboard is missing, the installer sets it up first.
+A bot for Clash Royale on MuMu Player. It plays ladder matches and the Merge Tactics mode. Each account gets its own mode: ladder, merge or off. You can switch the mode in the [Bot Control Center](https://github.com/Sunerhegy/bot-control-center) between two matches, without a restart. If the dashboard is missing, the installer sets it up first.
 
 > [!NOTE]
-> This project is not affiliated with or endorsed by the game's publisher. Automating a game can break its terms of service and lead to account restrictions. Use it at your own risk.
+> This project is not affiliated with, endorsed or sponsored by Supercell. Clash Royale is a trademark of Supercell. Automating a game can break its terms of service and lead to account restrictions. Use it at your own risk.
 
 ## What it does
 
 - **Ladder.** Plays ranked matches with a deck from the config. It reads hand cards, elixir, tower HP and the troops on the field, then picks a card and a tile.
-- **Merge.** Plays the merge auto-battler mode: buys, merges, places and swaps units, and learns after every game which units and moves cost the fewest lives.
+- **Merge Tactics.** Plays the Merge Tactics mode: buys, merges, places and swaps units, and learns after every game which units and moves cost the fewest lives.
 - **One mode per account.** `ladder`, `merge` or `off`, set in `config.local.json` or in the dashboard. Accounts marked `protected` never play ladder, whatever the mode says.
 - **Clan war.** Plays the free war battles at a safe point in the lobby. A dashboard button runs all accounts one after another and closes the game afterwards. Off by default.
 - **Card requests.** Requests a card in the clan chat when the game allows it. Off by default.
@@ -29,11 +29,11 @@ The bot reads the emulator screen, works out which screen it is on, decides and 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".sunerhegy/sees.svg" />
-    <img src=".sunerhegy/sees-light.svg" alt="Two stylised screens with everything the bot reads. Ladder: screen state, tower HP, troops, chosen tile, hand cards, elixir bar. Merge: mode symbol, round and lives, own units with health bars and stars, shop with costs, elixir" width="100%" />
+    <img src=".sunerhegy/sees-light.svg" alt="Two stylised screens with numbered markers. Ladder: screen, troops, tower HP, hand cards, elixir, chosen tile. Merge Tactics: mode symbol, phase, round and lives, own units with stars, shop with costs, elixir" width="100%" />
   </picture>
 </p>
 
-| | Ladder | Merge |
+| | Ladder | Merge Tactics |
 |:--|:--|:--|
 | Hand / shop | 4 hand cards by template matching against images of your own deck | shop cards and their cost by template matching |
 | Resources | elixir from the share of pink pixels in the elixir bar | elixir digits by template matching |
@@ -64,12 +64,12 @@ The bot reads the emulator screen, works out which screen it is on, decides and 
 
 </details>
 
-**Merge**
+**Merge Tactics**
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".sunerhegy/turn-merge.svg" />
-    <img src=".sunerhegy/turn-merge-light.svg" alt="One merge round in seven steps: read the round, fill the board, use equipment, swap, buy, arrange, learn" width="100%" />
+    <img src=".sunerhegy/turn-merge-light.svg" alt="One Merge Tactics round in seven steps: read the round, fill the board, use equipment, swap, buy, arrange, learn" width="100%" />
   </picture>
 </p>
 

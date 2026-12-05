@@ -5,6 +5,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · Versioning: 
 
 ## [Unreleased]
 
+### Changed
+- The project is now called Clash Royale Bot (repository `clash-royale-bot`); the README names Clash Royale and Merge Tactics.
+- Clearer README graphics: numbered markers with a legend that light up one at a time, and step lists that highlight the active step.
+
 ## [2.0.0] - 2026-12-05
 
 ### Added

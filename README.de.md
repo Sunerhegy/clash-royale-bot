@@ -1,19 +1,19 @@
 <p align="center">
-  <img src=".sunerhegy/banner.svg" alt="Card Arena Bot" width="100%" />
+  <img src=".sunerhegy/banner.svg" alt="Clash Royale Bot" width="100%" />
 </p>
 
 <p align="center"><samp>Windows 10/11 · Python 3.12 · MuMu Player 12 · NVIDIA-GPU · MIT · 100% vibe coded</samp></p>
 <p align="center"><samp><a href="README.md">English</a> · <b>Deutsch</b></samp></p>
 
-Ein Bot für den Ladder-Modus eines Echtzeit-Kartenspiels und für dessen Merge-Auto-Battler-Modus, läuft auf MuMu Player. Jeder Account bekommt seinen eigenen Modus: Ladder, Merge oder aus. Den Modus stellst du im [Bot Control Center](https://github.com/Sunerhegy/bot-control-center) um, er gilt ab dem nächsten Spiel, ohne Neustart. Fehlt das Dashboard, richtet der Installer es zuerst ein.
+Ein Bot für Clash Royale auf MuMu Player. Er spielt Ladder-Kämpfe und den Modus Merge Tactics (im deutschen Spiel „Kombotaktiken“). Jeder Account bekommt seinen eigenen Modus: Ladder, Merge oder aus. Den Modus stellst du im [Bot Control Center](https://github.com/Sunerhegy/bot-control-center) um, er gilt ab dem nächsten Spiel, ohne Neustart. Fehlt das Dashboard, richtet der Installer es zuerst ein.
 
 > [!NOTE]
-> Dieses Projekt steht in keiner Verbindung zum Hersteller des Spiels. Ein Spiel zu automatisieren kann gegen dessen Nutzungsbedingungen verstoßen und zu Kontosperren führen. Nutzung auf eigenes Risiko.
+> Dieses Projekt steht in keiner Verbindung zu Supercell und wird von Supercell weder unterstützt noch gesponsert. Clash Royale ist eine Marke von Supercell. Ein Spiel zu automatisieren kann gegen dessen Nutzungsbedingungen verstoßen und zu Kontosperren führen. Nutzung auf eigenes Risiko.
 
 ## Was er kann
 
 - **Ladder.** Spielt Ranglistenspiele mit einem Deck aus der Konfiguration. Er liest Handkarten, Elixier, Turm-HP und die Truppen auf dem Feld und wählt dann Karte und Feld.
-- **Merge.** Spielt den Merge-Auto-Battler: kauft, vereinigt, stellt auf und tauscht Einheiten und lernt nach jedem Spiel, welche Einheiten und Züge die wenigsten Leben kosten.
+- **Merge Tactics.** Spielt Merge Tactics: kauft, vereinigt, stellt auf und tauscht Einheiten und lernt nach jedem Spiel, welche Einheiten und Züge die wenigsten Leben kosten.
 - **Ein Modus je Account.** `ladder`, `merge` oder `off`, eingestellt in `config.local.json` oder im Dashboard. Accounts mit `protected` spielen nie Ladder, egal welcher Modus eingestellt ist.
 - **Clan-Krieg.** Spielt die freien Kriegskämpfe an einer sicheren Stelle in der Lobby. Ein Knopf im Dashboard spielt alle Accounts nacheinander und schließt danach das Spiel. Standardmäßig aus.
 - **Kartenanfragen.** Fordert im Clan-Chat eine Karte an, wenn das Spiel es erlaubt. Standardmäßig aus.
@@ -29,11 +29,11 @@ Der Bot liest den Emulator-Bildschirm, erkennt, auf welcher Seite er ist, entsch
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".sunerhegy/sees-de.svg" />
-    <img src=".sunerhegy/sees-de-light.svg" alt="Zwei stilisierte Bildschirme mit allem, was der Bot liest. Ladder: Bildschirmzustand, Turm-Leben, Truppen, gewähltes Feld, Handkarten, Elixierbalken. Merge: Modus-Symbol, Runde und Leben, eigene Einheiten mit Lebensbalken und Sternen, Laden mit Kosten, Elixier" width="100%" />
+    <img src=".sunerhegy/sees-de-light.svg" alt="Zwei stilisierte Bildschirme mit nummerierten Punkten. Ladder: Bildschirm, Truppen, Turm-Leben, Handkarten, Elixier, gewähltes Feld. Merge Tactics: Modus-Symbol, Phase, Runde und Leben, eigene Einheiten mit Sternen, Laden mit Kosten, Elixier" width="100%" />
   </picture>
 </p>
 
-| | Ladder | Merge |
+| | Ladder | Merge Tactics |
 |:--|:--|:--|
 | Hand / Laden | 4 Handkarten per Vorlagenvergleich mit Bildern deines Decks | Ladenkarten und ihre Kosten per Vorlagenvergleich |
 | Ressourcen | Elixier aus dem Anteil rosa Pixel im Elixierbalken | Elixier-Ziffern per Vorlagenvergleich |
@@ -64,12 +64,12 @@ Der Bot liest den Emulator-Bildschirm, erkennt, auf welcher Seite er ist, entsch
 
 </details>
 
-**Merge**
+**Merge Tactics**
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".sunerhegy/turn-merge-de.svg" />
-    <img src=".sunerhegy/turn-merge-de-light.svg" alt="Eine Merge-Runde in sieben Schritten: Runde lesen, Feld füllen, Gegenstände nutzen, tauschen, kaufen, aufstellen, lernen" width="100%" />
+    <img src=".sunerhegy/turn-merge-de-light.svg" alt="Eine Merge-Tactics-Runde in sieben Schritten: Runde lesen, Feld füllen, Gegenstände nutzen, tauschen, kaufen, aufstellen, lernen" width="100%" />
   </picture>
 </p>
 
