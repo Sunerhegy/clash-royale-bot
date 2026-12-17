@@ -1,12 +1,7 @@
 """Discovery (read-only): which game accounts exist on this PC?
 
 Sources: MuMuManager (running instances), adb `pm list users`, installed package per Android profile, window
-display (`dumpsys`). Starts nothing, taps nothing. Excluded instances are never touched, not even read via adb.
-Game data: trophies from the engine's trophy book (runtime/data/dashboard/pokale.json); name/tag only from
-config.local.json (reading them in the game would need taps).
-
-Result: accounts/<id>.md in the vault (bot fields only), mapping "instance:profile" -> id in runtime/accounts.json.
-User fields (name, enabled, tags, text) are never overwritten, accounts never deleted. New accounts: enabled false +
+display (`dumpsys`). Starts nothing, taps nothing. Excluded instances are never touched, not even read via adb. Result: accounts/<id>.md in the vault (bot fields only), mapping "instance:profile" -> id in runtime/accounts.json. User fields (name, enabled, tags, text) are never overwritten, accounts never deleted. New accounts: enabled false +
 tags [neu-erkannt] + question in the dashboard. Example files of the simulator (tags [beispiel]) are replaced once
 by the real ones.
 """

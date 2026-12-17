@@ -1,8 +1,5 @@
-"""Read the trait bar on the left edge of the board.
-Icons from the bottom (y=715) every 37.5 px upwards. Icon shape = bright pixels in the crop
-[y-15:y+11, 22:48] without the blue background, compared with shape templates (mean deviation).
-Grey icons = inactive (mostly 1/2), coloured = active. Result: {trait: True/False (active)}.
-Over 105 games: 1 active trait avg place 2.85 / 2 active 2.52 / 3 active 2.31.
+"""Read the trait bar on the left edge of the board. Icons from the bottom (y=715) every 37.5 px upwards. Icon shape = bright pixels in the crop
+[y-15:y+11, 22:48] without the blue background, compared with shape templates (mean deviation). Grey icons = inactive (mostly 1/2), coloured = active. Result: {trait: True/False (active)}. Over 105 games:
 """
 import os
 import cv2

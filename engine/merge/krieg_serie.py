@@ -9,7 +9,7 @@ import sys
 import time
 from engine.merge.mt_geraet import MTGeraet
 from engine import truhe
-from engine.merge import krieg_spam
+from engine.merge import geschenk, krieg_spam
 from engine.ladder import clan_ablauf as c
 from engine.ladder.screen_state import Screen, detect_screen
 
@@ -79,6 +79,12 @@ def zur_karte(g) -> bool:
         time.sleep(2)
     for i in range(14):
         b = g.foto()
+        for _ in range(8):  # result page: choose the gift, then O.K. until it is gone (the first tap often has no effect)
+            if not geschenk.ist_ergebnis(b):
+                break
+            geschenk.waehle(g, log)
+            g.tippe(*ERGEBNIS_OK); time.sleep(3)
+            b = g.foto()
         if truhe.ist_glueckstruhe(b):
             glueckstruhe(g, b)
             continue
@@ -122,6 +128,7 @@ def zur_karte(g) -> bool:
 
 def main(profil: str) -> None:
     g = MTGeraet(profil)
+    grau = 0
     for runde in range(40):
         if not zur_karte(g):
             log("ABBRUCH: Kriegskarte nicht erreicht"); g.foto_speichern(f"serie{profil}_abbruch_karte"); return
@@ -142,8 +149,14 @@ def main(profil: str) -> None:
         g.tippe(*c.KRIEG_KAMPF_KNOPF); time.sleep(2.5)
         if c.ist_kampf_fenster(g.foto()):
             # "another player is already fighting" (clan account occupies the mode) -> wait
+            g.tippe(*c.KRIEG_FENSTER_ZU)
+            grau += 1
+            if grau >= 3:  # stayed grey for > 7 min once (up to 30 min possible), no merge tactics games meanwhile
+                time.sleep(1.5)
+                log("ABBRUCH: Kaempfen bleibt grau - spaeter erneut"); return
             log("Kaempfen grau (anderer Spieler kaempft) - warte 40 s")
-            g.tippe(*c.KRIEG_FENSTER_ZU); time.sleep(40); continue
+            time.sleep(40); continue
+        grau = 0
         log(f"Kampf mit Deck {deck} gestartet")
         krieg_spam.log = log  # battle lines (good luck) into the same log
         krieg_spam.main(profil, 7.0)

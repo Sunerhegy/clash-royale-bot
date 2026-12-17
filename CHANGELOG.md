@@ -5,6 +5,27 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · Versioning: 
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-17
+
+### Added
+- Merge Tactics season 12: new unit costs, the second trait of every unit, new mode names, new menu and lobby images.
+- Planner for buying and selling: it scores the whole position (stars, traits, possible merges, elixir, lives) for every
+  shop card and takes the best action, including sales. It can use your card levels from `merge.unit_levels`.
+- Buying and selling without fixed pauses. The bot looks again as soon as the shop has changed.
+- Direct touch through the MuMu interface in merge rounds, about 30 ms per tap. Where the check fails, taps go through ADB.
+- Ruler quest rewards are claimed during the game.
+- Module "rewards": collects Pass Royale, crown, event and trophy road rewards between two merge games. Off by default, one
+  switch per account, never taps an offer. "Choose a reward" stays for you. With a full inventory the surplus becomes gems.
+  A second command only looks and collects nothing.
+- Clan war: opens the Christmas gift on the result page and picks "Artig" (share). New, with little testing so far.
+
+### Fixed
+- Units with a lot of health and some dark units were not seen on the board or the bench.
+- Own lives are checked against the length of the health bar, so a misread number no longer changes the plan.
+- Golden orbs are collected, too.
+- The bot returns by itself from the season tab and from the spectator view of an opponent.
+- Captures for troubleshooting are deleted after 24 hours.
+
 ### Changed
 - The project is now called Clash Royale Bot (repository `clash-royale-bot`); the README names Clash Royale and Merge Tactics.
 - Clearer README graphics: numbered markers with a legend that light up one at a time, and step lists that highlight the active step.

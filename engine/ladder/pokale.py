@@ -1,8 +1,4 @@
-"""Reads the trophy count from the lobby screen.
-
-Why: wins and losses in the logs say little, because a win brings sometimes 30 and sometimes 2 trophies.
-
-Deliberately frugal:
+"""Reads the trophy count from the lobby screen. Deliberately frugal:
 
   * Read ONLY on the lobby screen, where the number is right of the name (y=183..208, x=228..300).
   * OCR runs on the CPU. The GPU is used by the emulator profiles, and another consumer there once
@@ -75,12 +71,7 @@ AENDERUNG_ROI = (424, 548, 466, 586)
 
 
 def lies_aenderung(frame: np.ndarray, sieg: bool) -> int | None:
-    """Trophy change from the result screen. None if nothing is readable.
-
-    The bots continue via "play again" and rarely see the lobby, so the last trophy count could be an hour old.
-    Without it the actual goal (trophies) is not measurable and a trophy floor is blind.
-
-    Only the AMOUNT is read; the sign follows from win/loss (the minus sign was often missed). Measured on 15
+    """Trophy change from the result screen. None if nothing is readable. The bots continue via "play again" and rarely see the lobby, so the last trophy count could be an hour old. Without it the actual goal is not measurable and a trophy floor is blind. Only the AMOUNT is read; the sign follows from win/loss (the minus sign was often missed). Measured on 15
     labelled live frames: 14/15 correct, the error was -1 instead of -4.
     """
     import cv2
@@ -97,7 +88,6 @@ def lies_aenderung(frame: np.ndarray, sieg: bool) -> int | None:
             treffer = re.search(r"\d{1,2}", text)
             if treffer:
                 betrag = int(treffer.group(0))
-                # more than 40 trophies per match do not exist: misread
                 if betrag <= 40:
                     return betrag if sieg else -betrag
     except Exception:  # noqa: BLE001 -- OCR is an extra, not required
@@ -105,11 +95,6 @@ def lies_aenderung(frame: np.ndarray, sieg: bool) -> int | None:
     return None
 
 
-# ---------------------------------------------------------------------------
-# VS SCREEN - the reliable trophy source
-# ---------------------------------------------------------------------------
-# Before every match the game shows both players with their trophies: enemy on top, us below. The lobby number is
-# read during the count-up animation and was off by about 200 once.
 VS_VORLAGE = "data/card_templates/bildschirme/vs_schild.png"
 VS_SUCHBEREICH = (150, 300, 390, 560)  # x1, y1, x2, y2 around the VS badge
 VS_EIGEN_ROI = (330, 795, 520, 855)
@@ -140,16 +125,11 @@ def _zahl(frame: np.ndarray, roi) -> int | None:
     return int(treffer[0]) if treffer else None
 
 
-# Matchmaking pairs players with similar trophies, live almost always within +-50. If the own reading is further
-# from the enemy's than that, it is misread (e.g. "1646" read as "646", leading 1 missing).
 VS_MAX_ABSTAND_ZUM_GEGNER = 400
 
 
 def lies_vs(frame: np.ndarray) -> tuple[int | None, int | None]:
-    """(own trophies, opponent trophies) from the VS screen.
-
-    The own number is discarded (None) if it is implausibly far from the opponent's.
-    """
+    """from the VS screen. The own number is discarded (None) if it is implausibly far from the opponent's."""
     eigen, gegner = _zahl(frame, VS_EIGEN_ROI), _zahl(frame, VS_GEGNER_ROI)
     if eigen is not None and gegner is not None and abs(eigen - gegner) > VS_MAX_ABSTAND_ZUM_GEGNER:
         return None, gegner
@@ -157,11 +137,8 @@ def lies_vs(frame: np.ndarray) -> tuple[int | None, int | None]:
 
 
 def wertung_aus_vs(vorher: int | None, nachher: int | None) -> bool | None:
-    """Win/loss from two consecutive VS screens.
-
-    Fallback for matches whose result screen was not readable (e.g. an enemy emote covered the crown and (0, 0)
-    was read). The VS screen before the next match shows the new count. More than 40 trophies per match do not
-    exist, 0 (arena floor) says nothing; neither is scored.
+    """Win/loss from two consecutive VS screens. Fallback for matches whose result screen was not readable (e.g. an enemy emote covered the crown and (0, 0)
+    was read). The VS screen before the next match shows the new count.
     """
     if vorher is None or nachher is None:
         return None

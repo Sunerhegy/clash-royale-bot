@@ -62,6 +62,8 @@ def reihenfolge() -> list:
     aktuell = modus(_zustand["account"], _zustand["meta"])
     ids = [it.get("id") if isinstance(it, dict) else str(it) for it in liste]
     liste = list(liste) + [{"id": m} for m in MODUS_MODULE if m not in ids and m in nach]
+    # modules with their own on/off switch also run if a saved order does not know them yet
+    liste = [{"id": m.id} for m in nach.values() if m.immer_dabei and m.id not in ids] + liste
     for it in liste:
         mid = it.get("id") if isinstance(it, dict) else str(it)
         an = it.get("enabled", True) if isinstance(it, dict) else True
@@ -79,9 +81,11 @@ def reihenfolge() -> list:
     return folge
 
 
-def _kontext(m, befehl=False):
+def _kontext(m, befehl=False, aufgabe=None):
     from modules import Kontext
-    return Kontext(m, _zustand["account"], _zustand["meta"], befehl)
+    ctx = Kontext(m, _zustand["account"], _zustand["meta"], befehl)
+    ctx.aufgabe = aufgabe                                  # id of the forced task (a module may offer several)
+    return ctx
 
 
 def anderes_faellig(ausser: str) -> bool:
@@ -137,7 +141,7 @@ def laufen() -> None:
                 rt.log(f"BEFEHL {aufgabe}: auf diesem Account nicht möglich – ignoriert", level="warn",
                        action="force_task")
             else:
-                ctx = _kontext(m, befehl=True)
+                ctx = _kontext(m, befehl=True, aufgabe=aufgabe)
                 if m.is_available(ctx):
                     rt.modul_id = m.id
                     erg = m.run(ctx)

@@ -1,17 +1,4 @@
-"""Live video stream from the emulator instead of single screenshots.
-
-Android's built-in `screenrecord` can stream raw H264 to stdout (undocumented `--output-format=h264 -`), which
-is decoded continuously with PyAV in a background thread. Frame access drops from ~0.3 s (ADB screenshot
-round trip) to ~0 ms (read the last decoded frame from memory).
-
-`screenrecord` stops after at most 180 s per call, so a loop on the device restarts it every 179 s
-(base64-encoded shell script, because `adb shell` mangles multi-line scripts and quotes).
-
-Windows quirk: adb.exe's stdout pipe turns
- into
-, which corrupts the binary H264 stream; this is undone
-before parsing (see _update_frame).
-"""
+"""Module."""
 
 from __future__ import annotations
 
@@ -63,13 +50,9 @@ class LiveCapture:
         self._thread.start()
 
     def _kill_device_side(self) -> None:
-        """Ends the endless loop + screenrecord ON THE DEVICE.
-
-        Critical: `self._proc.kill()` only ends the local adb.exe client on Windows; the
+        """Ends the endless loop + screenrecord ON THE DEVICE. Critical: `self._proc.kill()` only ends the local adb.exe client on Windows; the
         `while true; do screenrecord; done` script started via `adb shell` keeps running, orphaned, forever
-        (Android does not kill shell children on disconnect). Every crash/restart piled up competing screenrecord
-        processes that broke each other's video encoder and caused frozen/corrupt frames (see also
-        STALE_AFTER_SECONDS). So ALWAYS clean up on the device, not only locally.
+        (Android does not kill shell children on disconnect). So ALWAYS clean up on the device, not only locally.
         """
         try:
             subprocess.run(

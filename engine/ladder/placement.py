@@ -35,9 +35,6 @@ SPELL_CARDS = {"arrows", "fireball", "zap", "the_log"}
 # sideways, 10.1 rows forward from the drop point (smaller row = toward the enemy) and 0.6 rows back (radius_y_mt 600).
 ROLLENDE_ZAUBER = {"the_log": (1.95, 10.1, 0.6)}
 
-# The log only lands on the OWN side: a tap on tile (5,1) put it at the bridge (row ~17.6) and it rolled from there.
-# Computing from the tap sent 133 of 256 logs to row <= 14, also at targets it never reaches. Range from the bridge:
-# row 6.9 to 17.6.
 ROLL_ABWURF_REIHE = 17
 
 
@@ -183,7 +180,6 @@ _NORMAL_HIT_VALUE = 2
 # What a unit counts whose cost the database does not know. Deliberately low: one spell too few rather
 # than one into nothing.
 _WERT_UNBEKANNT = 1.0
-
 
 
 # Range band for ranged defenders (musketeer taken from the reference bot: its real range is 6 tiles,
@@ -478,19 +474,14 @@ def _einheitswert(zauber: str, ziel: str) -> float:
     """How much elixir is it worth to hit THIS unit with THIS spell?
 
     Every hit unit used to count the same (two points, skeletons one), so a fireball on three skeletons (one elixir
-    together) was as "valuable" as one on three archers (four and a half).
-
-    Now in elixir, what the single unit is really worth: card cost divided by the number of units the card brings.
+    together) was as "valuable" as one on three archers (four and a half). Now in elixir, what the single unit is really worth: card cost divided by the number of units the card brings.
 
         bat        2 elixir / 5 units  =  0.40
         skeleton   1 elixir / 3 units  =  0.33
         archer     3 elixir / 2 units  =  1.50
         musketeer  4 elixir / 1 unit   =  4.00
 
-    A fireball on a single bat no longer fakes value: 0.40 vs 4 elixir spent is a loss of 3.6.
-
-    AND: what the spell does not KILL counts almost nothing. A fireball takes an eighth of a heavy tank's HP, a scratch,
-    not a trade (kartendaten.toetet_sicher, with the real card levels).
+    A fireball on a single bat no longer fakes value:
     """
     try:
         from . import kartendaten

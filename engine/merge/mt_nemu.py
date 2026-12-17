@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import ctypes
 import os
+import re
 import threading
 import time
 
@@ -66,6 +67,8 @@ class NemuFoto:
         self._halt = None
         self._proben: list = []
         self._p_did = None
+        self._fkal = None  # confirmed mapping 540x960 -> input of the DLL
+        self._fkal_did = None
         self.n_nemu = 0
         self.t_nemu = 0.0
         self.n_pruef = 0
@@ -85,9 +88,74 @@ class NemuFoto:
             lib.nemu_capture_display.argtypes = [ctypes.c_int, ctypes.c_uint, ctypes.c_int, ctypes.POINTER(ctypes.c_int),
                                                  ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_ubyte)]
             lib.nemu_capture_display.restype = ctypes.c_int
+            i = ctypes.c_int
+            lib.nemu_input_event_finger_touch_down.argtypes = [i, i, i, i, i]
+            lib.nemu_input_event_finger_touch_down.restype = i
+            lib.nemu_input_event_finger_touch_up.argtypes = [i, i, i]
+            lib.nemu_input_event_finger_touch_up.restype = i
             self._lib = lib
         self._h = int(self._lib.nemu_connect(MUMU, INSTANZ) or 0)
         return bool(self._h)
+
+    def finger_pruefen(self, did, shell) -> bool:
+        """Once per window: where does Android really see the finger? MuMu treats the display as landscape. Tries the known mappings at a neutral spot."""
+        if did is None or self._fkal_did == did:
+            return bool(self._fkal)
+        self._fkal_did, self._fkal = did, None
+        m = re.findall(r"Physical size: (\d+)x(\d+)", shell(f"wm size -d {did}") or "")
+        if not m:
+            return False
+        w, h = (int(v) for v in m[0])
+        f = w / BREITE
+        arten = {"gedreht": lambda x, y: (y * f, w - x * f), "gerade": lambda x, y: (x * f, y * f), "klein": lambda x, y: (x, y)}
+        px, py = 60, 230
+        try:
+            with self._sperre:
+                if not self._verbinden():
+                    return False
+            for na, kal in arten.items():
+                a, b = kal(px, py)
+                with self._sperre:
+                    self._lib.nemu_input_event_finger_touch_down(self._h, did, 1, int(a), int(b))
+                try:
+                    time.sleep(0.05)
+                    aus = shell("dumpsys input | grep -A1 'Last Cooked Touch: pointerCount=1'") or ""
+                finally:
+                    with self._sperre:
+                        self._lib.nemu_input_event_finger_touch_up(self._h, did, 1)
+                orte = [(float(u), float(v)) for u, v in re.findall(r"x=(-?[\d.]+), y=(-?[\d.]+)", aus)]
+                if any(abs(u - px * f) < 12 and abs(v - py * f) < 12 for u, v in orte):
+                    self._fkal = kal
+                    self.log(f"FINGER direkt an: D{did} {w}x{h}, Umrechnung '{na}' bestaetigt")
+                    return True
+                time.sleep(0.1)
+            self.log(f"FINGER direkt aus: D{did} {w}x{h}, keine Umrechnung passt ({orte})")
+        except Exception as ex:  # noqa: BLE001
+            self.log(f"FINGER direkt aus: {type(ex).__name__}: {ex}")
+        return False
+
+    def finger(self, did, punkte) -> bool:
+        """Direct touch through the emulator interface: punkte = [(x, y, seconds to stay)], down at the first, up after the last.
+        A tap takes ~30 ms instead of a process start per event. Only on a checked portrait display; else False (-> ADB)."""
+        if did is None or not self._h or did != self._fkal_did or not self._fkal:
+            return False
+        punkte = [(*self._fkal(x, y), s) for x, y, s in punkte]
+        ok = True
+        try:
+            for x, y, s in punkte:
+                with self._sperre:
+                    ok = self._lib.nemu_input_event_finger_touch_down(self._h, did, 1, int(x), int(y)) == 0 and ok
+                time.sleep(s)
+        except Exception as ex:  # noqa: BLE001
+            self.log(f"FINGER fehlgeschlagen ({type(ex).__name__}: {ex})")
+            ok = False
+        finally:
+            try:
+                with self._sperre:
+                    ok = self._lib.nemu_input_event_finger_touch_up(self._h, did, 1) == 0 and ok
+            except Exception:  # noqa: BLE001
+                ok = False
+        return ok
 
     def _trennen(self) -> None:
         h, self._h = self._h, 0

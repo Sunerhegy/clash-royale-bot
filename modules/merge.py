@@ -103,6 +103,14 @@ class MergeTactics(Modul):
                     modul._platz(modul._ctx, text)
                 bruecke.engine_log(text)
 
+            def lobby_gewuenscht(self) -> bool:
+                """A pause, a dashboard command or the rewards module waits: go to the lobby after this game."""
+                try:
+                    from modules.rewards import MODUL as belohnung
+                    return rt.pausiert or rt.aufgabe_wartet() or belohnung.faellig()
+                except Exception:
+                    return False
+
             def phase(self, bild):
                 rt.pruefe()
                 rt.live(bild)

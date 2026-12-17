@@ -200,9 +200,6 @@ def write_status(
     own_towers = game_state.own_towers if game_state else None
     enemy_towers = game_state.enemy_towers if game_state else None
 
-    # Remember for the optional frame streamer (only relevant while start_frame_streamer runs). Also write the frame
-    # HERE: without an active live video stream (default, see AdbController) a separate streamer thread would only be a
-    # second, competing ADB screenshot request and slow the main loop down.
     _latest_annotation_args.update(
         hand=hand, elixir=elixir, screen=screen, chosen_slot=action_slot,
         own_troops=own_troops, enemy_troops=enemy_troops, own_towers=own_towers, enemy_towers=enemy_towers,

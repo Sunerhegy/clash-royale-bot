@@ -238,6 +238,7 @@ class MTGeraet:
             bild = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_COLOR)
         if bild is None:  # e.g. display token stale after an emulator restart
             if getattr(self, "_neu_versucht", False):
+                self._neu_versucht = False  # otherwise the display is never looked up again (endless restart loop)
                 raise RuntimeError("screencap liefert kein Bild")
             bild = np.zeros((HOEHE, BREITE, 3), np.uint8)
         if bild.mean() < 3 and not getattr(self, "_neu_versucht", False):
@@ -289,7 +290,16 @@ class MTGeraet:
     def _s(self, v: float) -> int:
         return int(round(v * self.faktor()))
 
+    def _finger(self, punkte) -> bool:
+        """Direct finger (mt_nemu) while the fast frame is allowed and checked, only at display width 540."""
+        if not self.schnell or self.nemu is None or self._wm is None or self.faktor() != 1.0:
+            return False
+        did = int(self._wm)
+        return self.nemu.finger_pruefen(did, self.d.shell) and self.nemu.finger(did, punkte)
+
     def tippe(self, x: int, y: int) -> None:
+        if self._finger([(x, y, 0.03)]):
+            return
         self.d.shell(f"input -d {self._wm_pflicht()} tap {self._s(x)} {self._s(y)}")
 
     def wische(self, x1: int, y1: int, x2: int, y2: int, ms: int = 300) -> None:
@@ -301,6 +311,10 @@ class MTGeraet:
         'input draganddrop' moved nothing and only opened the unit's info panel. So DOWN, hold briefly, MOVE in steps,
         UP, all in ONE shell call.
         """
+        n = 6
+        weg = [(x1, y1, 0.05)] + [(x1 + (x2 - x1) * k / n, y1 + (y2 - y1) * k / n, 0.016) for k in range(1, n)]
+        if self._finger(weg + [(x2, y2 - 2, 0.03), (x2, y2, 0.05)]):
+            return
         d = f"input -d {self._wm_pflicht()} motionevent"
         # every 'input motionevent' is its own process (~0.17 s) -> steps/regrab are configurable
         cmds = [f"{d} DOWN {self._s(x1)} {self._s(y1)}", "sleep 0.15"]

@@ -46,10 +46,7 @@ class Matchgrenze:
         """May an unknown screen after the match be scored by crowns?
 
         The crown score used to fire on the FIRST unknown frame right after the match, during the end animation,
-        before the result screen appeared (14 of 14 cases, 1 to 8 s later). The crown pixels were skewed the same way
-        every time and almost always gave WIN while the trophies dropped.
-
-        The crown score is meant for a result screen covered by a reward overlay. So only score once the result screen
+        before the result screen appeared (14 of 14 cases, 1 to 8 s later). The crown score is meant for a result screen covered by a reward overlay. So only score once the result screen
         has been seen or the match ended `geduld` seconds ago. Normally the result screen scores first.
         """
         return self.weg_ueber_ende or jetzt - self.zuletzt_im_match > geduld

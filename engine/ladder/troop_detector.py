@@ -157,21 +157,7 @@ _ABZEICHEN_ANTEIL = 0.22
 
 
 def _bar_fill_ratio(frame: np.ndarray, det: Detection) -> float | None:
-    """Fill level of a tower health bar, 0.0 to 1.0.
-
-    Counting the share of strongly coloured pixels in the whole box (frame, level badge and background included)
-    never reached 1.0 for an undamaged tower (0.42 to 0.85 depending on the box). Those numbers measured
-    "how colourful is this crop", not health, and rules built on them could not work (lane choice by weaker
-    tower, finishing a tower under 25 %, spell on a dying tower under 15 %).
-
-    NOW it measures how far the bar colour reaches to the RIGHT, which is how the bar empties. Two details:
-
-      * The level badge on the left is not part of the bar and is cut off.
-      * The HP value is a white number ON the bar and leaves gaps. So the position of the last coloured column
-        counts, not the share of coloured columns.
-
-    Re-measured on the same frames: full towers now reach 0.95 to 1.00.
-    """
+    """Bar fill ratio."""
     import cv2
 
     x1, y1, x2, y2 = max(0, int(det.x1)), max(0, int(det.y1)), int(det.x2), int(det.y2)
@@ -200,18 +186,6 @@ def _bar_fill_ratio(frame: np.ndarray, det: Detection) -> float | None:
     return float((treffer[-1] + 1) / len(gefuellt))
 
 
-# EXPERIMENT: TOWER BAR BY BRIGHTNESS (config.TURM_BALKEN_VERSUCH).
-#
-# _bar_fill_ratio above read damaged towers almost always as FULL. The EMPTY part of the bar is dark blue/red
-# (saturation ~140, value ~100) and thus "strong" enough; the HP number also sits bright over the middle of the
-# bar. Checked on live frames (HP numbers checked by eye):
-#     own tower 11 HP           old 0.97   bright 0.00
-#     enemy tower 212 HP        old 0.97   bright 0.08
-#     own tower 376 / 2184      old 0.97   bright 0.15
-#     own tower 1094 / 2534     old 0.98   bright 0.38
-# Mean error on 16 bars with known number: old 0.205, bright 0.036.
-# Filled is only what is BRIGHT and SATURATED (the fill level); the number is pale, the empty rest dark. Measured
-# over the full bar height, because the fill stays visible at the top for own towers and at the bottom for enemy ones.
 BALKEN_ARM = "alt"
 _BALKEN_S_MIN = 130
 _BALKEN_V_MIN = 150

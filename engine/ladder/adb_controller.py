@@ -15,14 +15,6 @@ from . import schnellfoto_pruefung
 
 
 class AdbController:
-    # Priority of frame sources (fastest/most reliable first):
-    # 1. mumu_ipc_capture.py -- MuMu Player's own IPC interface, reads the emulator framebuffer directly
-    #    (~29 ms, native resolution, no window handling, works with a minimised/covered window).
-    # 2. desktop_capture.py -- Windows window screenshot via mss (~18 ms, needs a visible, not minimised
-    #    MuMu window).
-    # 3. live_capture.py -- H264 video stream via ADB screenrecord (see the instability warning there), only
-    #    if explicitly requested.
-    # 4. Single ADB screenshot (~0.3 s) as last fallback if none of the above is available.
     def __init__(
         self,
         serial: str = config.ADB_SERIAL,
@@ -221,25 +213,14 @@ class AdbController:
         self.device = self._connect(self.serial)
 
     def _profil_displays(self) -> dict[str, tuple[str, str]] | None:
-        """Map EVERY running profile to its display in one go.
-
-        Replaces content-based guessing. Measured:
-
-          WindowManager   SurfaceFlinger    state
+        """Map EVERY running profile to its display in one go. Replaces content-based guessing. Measured: WindowManager   SurfaceFlinger    state
           u0  -> 2        HWC 1             alive, 540x960
           u10 -> 3        HWC 2             alive, 540x960
           u11 -> 4        HWC 3             alive, 540x960
                           HWC 0             app-cloner start, landscape
                           HWC 4             black, dead
 
-        The two numberings are shifted by exactly one (the known WM/SF divergence). Proven by tap: a tap via
-        `input -d 2` (u0) changed HWC 1 by 95.8, the others by 0.5 and 0.4.
-
-        Instead of hard-coding the offset (it can change on the next start) the ORDER is used: the running profiles
-        sorted by WM number match the live portrait displays sorted by HWC number, because both lists come from the
-        order in which the profiles were started.
-
-        Returns {android_user_id: (long_sf_id, small_hwc_number)} or None if the lists do not match; then the caller
+        The two numberings are shifted by exactly one (the known WM/SF divergence). Returns {android_user_id: (long_sf_id, small_hwc_number)} or None if the lists do not match; then the caller
         should fall back to the slower paths.
         """
         import re as _re

@@ -523,8 +523,6 @@ def run(
         # Only train on results from the REAL result screen; detection there is verified (31/31 outcomes, see
         # ergebnis_pruefen.py). Crown-only scoring is not verified.
         darf_lernen = config.ERGEBNIS_TRAINING and quelle == "Ergebnisbildschirm"
-        # War games run with other decks and other opponents: neither training nor trophy counting (the +100
-        # medals of the result screen would otherwise be read as trophies).
         krieg_deck = _lage.get("krieg_deck") if _lage.get("im_krieg") else None
         if krieg_deck is not None or _lage.get("im_krieg"):
             darf_lernen = False
@@ -732,8 +730,6 @@ def run(
                         f"Spielzustand bleibt erhalten")
 
                 if screen == Screen.IN_GAME and last_screen != Screen.IN_GAME and echter_start:
-                    # FALLBACK VS DIFFERENCE: if the result image was unreadable (emote over the crown), the VS screen of this match start
-                    # shows the new trophy count. Not in war (the VS screen shows no ladder trophies there).
                     try:
                         _vs_jetzt = pokal_leser.laden().get(_konto, {}).get("pokale")
                     except Exception:  # noqa: BLE001 -- measurement only
@@ -916,8 +912,6 @@ def run(
                             f"(offene Kriegsspiele laut Buch: {_offen})")
                     time.sleep(5.0)
                     continue
-                # TROPHY FLOOR (config.POKAL_UNTERGRENZE): below it no more ladder games. The clan tasks above (war games, card request)
-                # continue; war games cost no trophies.
                 _grenze = getattr(config, "POKAL_UNTERGRENZE", {}).get(_konto)
                 if _grenze is not None:
                     try:
@@ -1792,27 +1786,11 @@ def run(
                 empty_hand = [("-", 0.0)] * len(config.HAND_CARD_ROIS)
                 write_status(frame, screen.value, 0.0, empty_hand, None, None, {}, "Unbekannter Screen, warte/versuche Rueckkehr...", 0)
 
-                # SAVE THE RESULT FIRST, THEN CLEAN UP.
-                #
-                # 36 % of all matches were never scored. The result screen is detected by the colour of the O.K. button; if a reward or
-                # event overlay lies over it, that fails, the screen counts as UNKNOWN, and the clean-up taps below dismiss it before
-                # anyone read it.
-                #
-                # For the policy that means: it learns nothing from every third game. Crowns are only shown on the result screen, so a
-                # clear difference is reliable even without the button check.
-                # Condition adjusted: this used to be `log_probs`. Since the policy only decides as a fallback this list stays empty in
-                # many matches; crown scoring would have failed exactly where it is needed.
-                #
-                # What matters is whether a match was played at all, and the number of placed cards says that.
-                # Not during the end animation right after the match: crown scoring there almost always gave WIN while trophies dropped.
-                # See Matchgrenze.kronenwertung_erlaubt.
                 if (not match_scored and plays_this_match > 0
                         and matchgrenze.kronenwertung_erlaubt(time.time(), IM_MATCH_GEDULD)):
                     if werte_match(ergebnis_aus_kronen(frame), frame, "nur Kronen"):
                         match_scored = True
 
-                # VS SCREEN: shows the real trophies before every match, more reliable than the lobby number. Read once, and do not
-                # escalate while it shows (no Back key).
                 if pokal_leser.ist_vs_bildschirm(frame):
                     if not vs_gelesen:
                         vs_gelesen = True
@@ -1917,37 +1895,10 @@ def run(
                         log(f"UNKNOWN screen seit {unknown_recovery_attempts * UNKNOWN_TIMEOUT_SECONDS:.0f}s -> "
                             "erzwinge Spiel-Neustart (App vermutlich nicht mehr im Vordergrund)")
                         controller.relaunch_app()
-                        # IMPORTANT: this used to be 3 seconds. After a cold start the game needs 20-40 s to the lobby and shows a loading
-                        # screen meanwhile, which detect_screen reads as UNKNOWN. The counter kept running, so after ten more attempts the next
-                        # restart was due, mid loading. That was the observed loop: 159 UNKNOWN reports and 14 forced restarts for eight match
-                        # entries, because the bot kept aborting its own loading. Now: wait long enough AND reset the counter so escalation starts
-                        # from scratch after the restart instead of striking again at once.
                         time.sleep(35.0)
                         unknown_recovery_attempts = 0
                         unknown_since = time.time()
                         continue
-                    # IMPORTANT: the Back key MUST be tried first, not the tap. By Android convention Back is always safe; it only cancels
-                    # dialogs, never confirms them.
-                    #
-                    # IMPORTANT: the bot hung in "QUEUE match=N" for over an hour because a trophy road/reward path overlay with an "O.K."
-                    # button NEAR THE BOTTOM EDGE opened (probably triggered by repeated battle taps); neither Back nor the battle tap
-                    # (270,750, too high) ever solved it. So THREE alternating escalation levels instead of two: Back, then a lower generic
-                    # "O.K." tap (for exactly such bottom-anchored overlays), only then the battle tap.
-                    # REBUILD: the most expensive standstill so far.
-                    #
-                    # One account stood in the "choose decoration" screen, another in its own player profile. Both spent THREE AND A HALF HOURS
-                    # there without playing a single card (the history log shows the same card count eight times in a row).
-                    #
-                    # Cause was the condition `last_known_screen is not Screen.LOBBY` on the Back key. The path: lobby -> battle tap misses ->
-                    # a menu opens -> detect_screen reads UNKNOWN. `last_known_screen` is LOBBY at that moment, so Back was NEVER pressed; the
-                    # bot only tapped. And in this game tapping is the one thing that never closes a menu but opens the next.
-                    #
-                    # The original reasoning was right: Back from the lobby opens the exit dialog. But that is no problem; the EXIT_DIALOG
-                    # branch above cancels it. A dialog dismissed in the next pass costs two seconds. Three and a half hours of standstill
-                    # cost trophies.
-                    #
-                    # So Back is ALWAYS pressed, and the blind tap on the battle button is gone completely: it brought the bot into these
-                    # menus in the first place. The rotation is Back -> bottom "O.K." -> Back -> close X.
                     elif unknown_recovery_attempts % 2 == 0:
                         log("UNKNOWN screen zu lange -> druecke Zurueck-Taste")
                         # EVIDENCE: an account hung in an unknown screen for two minutes, the card bar covered by a magenta banner. Without a full

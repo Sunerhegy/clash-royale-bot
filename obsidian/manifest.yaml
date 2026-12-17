@@ -7,7 +7,7 @@ color: "#3b82f6"
 description: "Ladder mit lernender KI oder Merge-Modus je Account, dazu Clan-Krieg und Anfragen – nie Gems, nie Ladder auf geschützten Accounts."
 game_package: ""
 bot:
-  version: "2.0.0"
+  version: "2.1.0"
   protocol_version: 1
   heartbeat_interval_s: 10
   compatible_schemas:
@@ -50,8 +50,15 @@ data_sources:
 presets: [just_play]
 force_tasks:
   - { id: discovery, label: Accounts prüfen, description: Emulator-Profile nach Spiel-Accounts durchsuchen (nur lesen) }
+  - { id: rewards, label: Belohnungen jetzt einsammeln, description: Nach dem laufenden Spiel einsammeln (nur wenn der Schalter an ist) }
+  - { id: rewards_ansehen, label: Belohnungen nur ansehen, description: "Probelauf: öffnet die Menüs und zählt, sammelt nichts ein" }
   - { id: requests, label: Jetzt Karten anfordern, description: An der nächsten sicheren Stelle in der Lobby anfordern (falls das Spiel es erlaubt) }
   - { id: clan_war, label: Clan-Krieg jetzt prüfen, description: An der nächsten sicheren Stelle den Kriegstag prüfen und freie Kämpfe spielen }
+quick_toggles:
+  - key: rewards.aktiv
+    label: Belohnungen
+    description: "Pass-, Kronen- und Event-Belohnungen automatisch einsammeln (zwischen zwei Spielen)"
+    accounts: [account-2]
 game_actions:
   - id: clankrieg
     label: Clankriegsmodus
@@ -60,6 +67,7 @@ game_actions:
     confirm: "Clankriegsmodus starten? Laufende Bots dieses Spiels (auch Merge) werden dafür gestoppt."
     args: ["-u", "{bots_path}/{game}/main.py", "--game", "{game}", "--aktion", clankrieg]
 status_metrics:
+  - { key: belohnungen_heute, label: Belohnungen heute }
   - { key: anfragen_heute, label: Anfragen heute }
   - { key: war_battles_left, label: Kriegskämpfe offen }
   - { key: trophies, label: Pokale, goal_key: trophies_goal }

@@ -337,11 +337,8 @@ def kampf_gebaeude(frame) -> tuple[int, int]:
 
 
 def kampf_gebaeude_suchen(frame, foto, wische, log=print) -> tuple[int, int]:
-    """Find the battle building, scroll the map up if needed.
-
-    On battle day 1 the boats are still at the start: the map opens at the very bottom (boats + defence deck) and the
-    battle tower is outside the frame. The fixed tap top right only hit houses and war mode played nothing. One swipe
-    from y=250 to y=700 puts the icon at (487,629) with 0.89; in the start view at most 0.39.
+    """Find the battle building, scroll the map up if needed. On battle day 1 the boats are still at the start: the map opens at the very bottom (boats + defence deck) and the
+    battle tower is outside the frame. The fixed tap top right only hit houses and war mode played nothing.
     """
     for versuch in range(4):
         wert, ort = _passt(frame, "krieg_marker_kampf.png", (0, 130, 540, 880))

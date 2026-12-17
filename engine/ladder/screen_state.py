@@ -233,11 +233,8 @@ def info_dialog_x(frame: np.ndarray):
 
 
 def _x_weiss_mitte(frame: np.ndarray, cx: int, cy: int) -> float:
-    """Share of white pixels in the 7x7 field around the centre, where the bars of the white X cross.
-
-    A pink lobby icon sits exactly at (483,326) where the X of "cards received!" is and has the same red square shape.
-    The lobby counted as INFO_DIALOG, the bot tapped the icon, opened the event window and could not get out of the
-    loop. Measured: real X 0.69-0.82, icon, target, result and match frames 0.00.
+    """Share of white pixels in the 7x7 field around the centre, where the bars of the white X cross. A pink lobby icon sits exactly at (483,326) where the X of "cards received!" is and has the same red square shape. The lobby counted as INFO_DIALOG, the bot tapped the icon, opened the event window and could not get out of the
+    loop.
     """
     hsv = cv2.cvtColor(frame[max(cy - 3, 0):cy + 4, max(cx - 3, 0):cx + 4], cv2.COLOR_BGR2HSV)
     if hsv.size == 0:
@@ -382,15 +379,6 @@ def detect_match_outcome(frame: np.ndarray) -> bool | None:
     return stand[0] > stand[1]
 
 
-# How clear the crown difference must be when it is NOT certain that a result screen is shown.
-#
-# On a confirmed result screen 0.02 is enough (see detect_match_outcome). Without that confirmation it needs more, so
-# that no golden element passes as a crown. Measured over 1610 scored matches:
-#
-#     loss:  top 0.249   bottom 0.045
-#     win:   top 0.059   bottom 0.132
-#
-# The gap is typically 0.07 to 0.20. 0.05 leaves room below and a clear distance to noise.
 KRONEN_MINDESTUNTERSCHIED = 0.05
 
 
@@ -526,9 +514,6 @@ def _is_lobby(frame: np.ndarray) -> bool:
     Now via the connected yellow area instead of a point: robust against a few pixels of offset, and the button is the
     most distinctive lobby feature of all.
     """
-    # OFFER WINDOW: an offer window with a yellow tile over the whole battle band counted as lobby (27 min "QUEUE",
-    # battle taps landed on the tile). Such windows have purple at the bottom instead of the navigation bar: 0.81, all
-    # 1786 real lobby frames <= 0.06.
     if _lila_unten(frame) > 0.3:
         return False
     x1, y1, x2, y2 = _KAEMPFEN_BAND

@@ -27,7 +27,7 @@ from core.laufzeit import RUNTIME
 from modules import Modul, alle, modi
 
 SPIEL = "card-arena"
-VERSION = "2.0.0"
+VERSION = "2.1.0"
 HIER = Path(__file__).resolve().parent
 VORLAGE = HIER / "obsidian"
 
@@ -41,7 +41,7 @@ ERSTMALS = {  # only on the first publish; afterwards the fields belong to the u
 MAIN = "{bots_path}/{game}/main.py"
 
 SICHERHEIT = [
-    "Nie Gems ausgeben, nie etwas kaufen, nie Pass-Belohnungen abholen",
+    "Nie Gems ausgeben, nie etwas kaufen; Pass-, Kronen- und Event-Belohnungen nur mit eingeschaltetem Knopf",
     "Geschützte Accounts: nie Ladder-Spiele (nur Merge-Modus, Clan-Krieg mit freien Decks, Anfragen)",
     "Unter der Pokal-Untergrenze des Accounts (config.local.json) keine Ladder-Spiele",
     "„Ein anderes Gerät verbindet sich“: nie „Neu laden“ tippen",
@@ -233,6 +233,8 @@ def manifest(module: list[Modul], alt: dict | None, presets: list[str]) -> dict:
     alt = alt or {}
     nutzer = {k: alt.get(k, v) for k, v in ERSTMALS.items()}
     start = {"command": _python(), "cwd": "{bots_path}/{game}", "env": {"PYTHONIOENCODING": "utf-8"}}
+    from core.konten import konten
+    schalter: list[dict] = []
     kennzahlen, befehle = [], [
         {"id": "discovery", "label": "Accounts prüfen",
          "description": "Emulator-Profile nach Spiel-Accounts durchsuchen (nur lesen)"},
@@ -240,6 +242,8 @@ def manifest(module: list[Modul], alt: dict | None, presets: list[str]) -> dict:
     for m in module:
         kennzahlen += [{x: v for x, v in k.items() if not x.startswith("_")} for k in m.metrics]
         befehle += [dict(b) for b in m.force_tasks]
+        schalter += [{**t, "accounts": wo} for t in m.quick_toggles
+                     if (wo := [k["id"] for k in konten() if m.allowed_on(k["id"], k)])]
     for liste, was in ((kennzahlen, "key"), (befehle, "id")):
         ids = [k[was] for k in liste]
         if len(ids) != len(set(ids)):
@@ -264,6 +268,7 @@ def manifest(module: list[Modul], alt: dict | None, presets: list[str]) -> dict:
         "data_sources": {"modes": "data/modes.md", "cards": "data/cards.md", "troops": "data/troops.md"},
         "presets": presets,
         "force_tasks": befehle,
+        "quick_toggles": schalter,
         "game_actions": [
             {"id": "clankrieg", "label": "Clankriegsmodus", "icon": "gamepad",
              "description": "Alle Accounts nacheinander starten, nur Clan-Krieg spielen (nie Ladder), "

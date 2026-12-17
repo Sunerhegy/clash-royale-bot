@@ -1,21 +1,10 @@
-"""Check every fast frame during a match.
-
-Since the ladder bots use the MuMu fast frame, three frame errors appeared that plain ADB (3429 frames) never had:
-  1. FOREIGN FRAME: the display of ANOTHER account (e.g. one account scored the result screen of another one
-     while its own match was still running).
-  2. MIXED FRAME: vertical stripes from two displays.
-  3. SMEAR: parts of the frame are renderer garbage (vertically smeared columns, whole or as a band on top).
-Cause: a passed fast-frame check (mt_nemu) is valid for 90 s, and in that time the ladder bot takes no ADB frame
-in the match, so nobody checks whether the display still belongs to the own profile.
-
-Check (read-only, ~2 ms on 270x480 grey):
-- HEAD: enemy name/clan/trophies top left (y 2-30, x 25-100 at 270x480) stays the same for the whole match.
-  Reference = head of the last ADB frame in the match (ADB surely shows the own display). Deviation > KOPF_MAX ->
+"""Check every fast frame during a match. Since the ladder bots use the MuMu fast frame, three frame errors appeared that plain ADB (3429 frames) never had: 1. FOREIGN FRAME: the display of ANOTHER account (e.g. one account scored the result screen of another one
+     while its own match was still running). 2. MIXED FRAME: vertical stripes from two displays. 3. SMEAR: parts of the frame are renderer garbage (vertically smeared columns, whole or as a band on top). Cause: a passed fast-frame check (mt_nemu) is valid for 90 s, and in that time the ladder bot takes no ADB frame
+in the match, so nobody checks whether the display still belongs to the own profile. Reference = head of the last ADB frame in the match (ADB surely shows the own display). Deviation > KOPF_MAX ->
   foreign. Emotes above the name reach ~19, foreign matches/result screens 39-75.
 - SMEAR: >= SCHMIER_SPALTEN columns that are nearly constant vertically and noisy horizontally.
 - SEAM: a vertical edge over > NAHT_ANTEIL of the arena height inside (x 30-240); arena walls lie outside,
-  towers/bridges are shorter. Measured on the sharp frame (blurring lowers the value a lot).
-Rejected -> the caller takes an ADB frame and re-checks the fast frame.
+  towers/bridges are shorter. Measured on the sharp frame (blurring lowers the value a lot). Rejected -> the caller takes an ADB frame and re-checks the fast frame.
 """
 from __future__ import annotations
 

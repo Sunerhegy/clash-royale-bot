@@ -1,11 +1,5 @@
-"""Learning model of the merge AI.
-
-Two parts, both learn automatically after EVERY game (all merge accounts share the model):
-1. Unit values: Bayesian mean of the game reward per unit name (units on the board at the end). Prior from 290 own
-   games (NAME_WERT).
-2. Strategy parameters: one bandit per parameter (Thompson sampling, normal distribution).
-   Every game draws a combination, the result (trophies) scores it.
-Data: runtime/data/merge/ki/modell.json (state), spiele.jsonl (every game with rounds).
+"""Learning model of the merge AI. Two parts, both learn automatically after EVERY game (all merge accounts share the model): 1. Unit values: Bayesian mean of the game reward per unit name (units on the board at the end). Prior from 290 own
+   games (NAME_WERT). 2. Strategy parameters: one bandit per parameter (Thompson sampling, normal distribution). Every game draws a combination, the result scores it. Data: runtime/data/merge/ki/modell.json (state), spiele.jsonl (every game with rounds).
 """
 from __future__ import annotations
 
@@ -22,7 +16,6 @@ MODELL = os.path.join(KI_DIR, "modell.json")
 SPIELE = os.path.join(KI_DIR, "spiele.jsonl")
 SPERRE = os.path.join(KI_DIR, "modell.lock")
 
-# trophies per place (result screens: place 1 +30, place 2 +15; losses estimated)
 POKALE = {1: 30, 2: 15, 3: -9, 4: -15}
 
 # prior: (2.92 - place) * 120 from 290 games, here in elixir units (/40)
@@ -47,7 +40,7 @@ PARAMETER = {
     # "reserve" [1,3,5] (together with the forced boss reserve 5 -> hardly any cycles) replaced by
     # jagd_rest = elixir that must remain after a cycle buy (old bot: 0 early, otherwise 2)
     "jagd_rest": [0, 2],
-    "zyklus_ab": [1],  # 3 = -6.6 trophies/game (n=5) -> dropped
+    "zyklus_ab": [1],
     "eig_bonus": [0.5, 1.5],  # value when a unit completes a trait level
     "boss_reserve": [0, 5],  # from round 3 hold back elixir for bosses
     "boss_feld": [0, 1],  # 1 = also sell board units for a new boss
@@ -129,7 +122,6 @@ class KIModell:
         if not e:
             return p
         n, s = e["n"], e["summe"]
-        # reward per game is -1..+2 (trophies/15) -> scale the mean deviation from 0 to elixir
         mittel = (PRIOR_N * p + s) / (PRIOR_N + n)
         return max(-2.0, min(2.5, mittel))
 
@@ -204,7 +196,7 @@ class KIModell:
                 st = m["arme"].get(f"{p}={a}", {"n": 0, "summe": 0.0, "qsum": 0.0})
                 n = st["n"]
                 mittel = st["summe"] / n if n else 0.0
-                sd = 20.0 / math.sqrt(n + 1)  # trophies spread ~20 per game
+                sd = 20.0 / math.sqrt(n + 1)
                 w = random.gauss(mittel, sd)
                 if w > bw:
                     best, bw = a, w
@@ -224,7 +216,7 @@ class KIModell:
         try:
             m = self.laden()
             m["spiele"] += 1
-            if echt:  # calibration place -> trophies
+            if echt:
                 k = m.setdefault("pokal_eichung", {}).setdefault(str(platz), {"n": 0, "summe": 0})
                 k["n"] += 1
                 k["summe"] += pok
@@ -252,7 +244,7 @@ class KIModell:
         return {"spiele": m["spiele"], "schnitt20": round(sum(letzte) / len(letzte), 2) if letzte else None}
 
     def eichen(self, platz: int, pokale: int) -> None:
-        """Real trophies of a game (lobby before/after) -> calibration place -> trophies."""
+        """Eichen."""
         ok = self._sperren()
         try:
             m = self.laden()

@@ -48,11 +48,6 @@ def methode_fuer(zugnummer: int, versuch: tuple[str, ...]) -> str:
     return versuch[zugnummer % len(versuch)]
 
 
-# CARD EVIDENCE. The elixir probe alone reported "fizzled" too often: the display sometimes reads half to one unit
-# too high, and with cheap cards in double elixir that is enough.
-#
-# Direct evidence: is the played card still in ITS slot more than a second later? On saved hand frames the right
-# card scores 0.7-0.96, the best WRONG deck card at most ~0.55. In between there is no verdict and elixir decides.
 NOCH_DA_FARBIG = 0.62
 WEG_FARBIG = 0.45
 NOCH_DA_GRAU = 0.30

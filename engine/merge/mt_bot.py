@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import os
 import sys
+import threading
 import time
 
 import cv2
@@ -21,12 +22,6 @@ from engine.merge.mt_elixier import elixier as elixier_lesen
 from engine.merge.mt_karten import karte_name
 from engine.merge.mt_eigenschaften import eigenschaften
 
-# Season meta (public build lists, builds above 3500 trophies): archer queen 50 %, musketeer 37 %, giant 33 %, baby
-# dragon/boss bandit/valkyrie 30 %, golden knight 27 %.
-# Strong-player builds for the king ruler: boss 4 (P.E.K.K.A, mega knight, monk, mini P.E.K.K.A) + forest 2 (baby dragon,
-# boss bandit/magic archer). "Lose the first 2 rounds (king: defeat = elixir), then get the bosses quickly."
-# Situational: shared shop pool (4 copies per unit); if the bot hardly sees bosses in the shop by round 3, others hold
-# them -> core build (clan/noble/forest) instead of boss.
 BOSS_BUILD_AN = False
 ZYK_TEST_PROFIL = ""  # A/B: only this profile cycles at 1 elixir left (more shop images -> more merges)
 from engine.merge.merkmale import Merkmal, versuch  # noqa: E402
@@ -69,7 +64,7 @@ TAKTIK_EIG["fern"] = {"adel", "wald", "clan", "kobold"}
 STUR_PROFILE = Merkmal("stur_profile", "all")
 RESERVE_PROFILE = Merkmal("reserve_profile", "experimental")  # hunt from round 3 with reserve 2
 KOPIE_PROFILE = Merkmal("kopie_profile", "stable")  # copies for 3 stars higher (endgame)
-NAMEN_PROFILE = Merkmal("namen_profile", "all")  # unit values from own games
+NAMEN_PROFILE = Merkmal("namen_profile", "all")
 NAME_WERT = {'Musketierin': 40, 'Bogenschuetzin': 26, 'Walkuere': 19, 'Blasrohrkobold': 14, 'Prinzessin': 12, 'Bogenschuetzen-Koenigin': 11, 'Drachenbaby': 1, 'Ritter': 0, 'Koboldkaefig': -1, 'Boss': -6, 'Feuerwerkerin': -7, 'Boss-Banditin': -7, 'Barbar': -7, 'Speerkobold': -8, 'Banditin': -10, 'Koenigsriese': -16, 'Goldener Ritter': -16, 'Bomber': -17, 'Koenigsgeist': -20, 'Riese': -22, 'Koboldvernichter': -30, 'Riesenskelett': -32, 'Hexe': -60, 'Koboldmaschine': -60}
 KERN_NAMEN = {"Musketierin", "Bogenschuetzin", "Walkuere", "Blasrohrkobold", "Prinzessin", "Bogenschuetzen-Koenigin"}
 KERN = {"Bogenschuetzen-Koenigin", "Musketierin", "Riese", "Drachenbaby", "Boss-Banditin", "Walkuere", "Goldener Ritter"}
@@ -118,6 +113,36 @@ PREIS = {"Barbar": 2, "Blasrohrkobold": 2, "Bogenschuetzin": 2, "Bomber": 2, "Fe
 # Price from the name only for these profiles. The rules of the old bot are tuned WITH the reading error; with name
 # price 3.0 (n=5) vs 2.64 (n=14) before -> off until A/B data exists
 PREIS_PROFILE = Merkmal("preis_profile", "off")
+
+
+# Captures only serve troubleshooting; the AI learns from logged numbers, never from images. Keep one day (50 GB before).
+BILDER_STUNDEN = 24
+UNNOETIG = ("unbekannt",)  # transitions without content
+BILDER_HALT = ()  # name prefixes of captures to keep
+SELTEN = ("anderes_geraet", "unbekannt_lang", "lobby_pokal", "spielmodi_fehlt")  # endless repeats: one per 5 min
+_zuletzt: dict = {}
+_aufgeraeumt = [0.0]
+
+
+def bilder_aufraeumen() -> None:
+    """Delete captures older than BILDER_STUNDEN (at most every 30 min, in the background)."""
+    if time.time() - _aufgeraeumt[0] < 1800:
+        return
+    _aufgeraeumt[0] = time.time()
+
+    def lauf():
+        grenze = time.time() - BILDER_STUNDEN * 3600
+        try:
+            for e in list(os.scandir(BILDER)):
+                try:
+                    if (e.name.endswith(".png") and not e.name.startswith(BILDER_HALT)
+                            and e.is_file(follow_symlinks=False) and e.stat().st_mtime < grenze):
+                        os.remove(e.path)
+                except OSError:
+                    pass  # the other account was faster
+        except OSError:
+            pass
+    threading.Thread(target=lauf, daemon=True).start()
 
 
 class MTBot:
@@ -203,8 +228,7 @@ class MTBot:
 
     @staticmethod
     def gold_rahmen(bild, i) -> bool:
-        """Golden card frame (+ green arrow) = buying merges to 3 STARS; white frame = 2 stars.
-        3-star troops always have priority. Measured on 62 round captures: gold frame 0.20-0.25, otherwise <= 0.05.
+        """Golden card frame (+ green arrow) = buying merges to 3 STARS; white frame = 2 stars. 3-star troops always have priority.
         """
         x = LADEN_X[i]
         hsv = cv2.cvtColor(bild[845:965, x - 48:x + 48], cv2.COLOR_BGR2HSV)
@@ -300,6 +324,13 @@ class MTBot:
 
     def speichern(self, bild, name) -> None:
         os.makedirs(BILDER, exist_ok=True)
+        if name in UNNOETIG:
+            return
+        if name in SELTEN:
+            if time.time() - _zuletzt.get((self.profil, name), 0) < 300:
+                return
+            _zuletzt[(self.profil, name)] = time.time()
+        bilder_aufraeumen()
         cv2.imwrite(os.path.join(BILDER, f"p{self.profil}_{time.strftime('%m%d_%H%M%S')}_{name}.png"), bild)
 
     # ------------------------------------------------------------ Phasen
@@ -319,8 +350,10 @@ class MTBot:
         if stern > 0.8 and stern > schwert:
             return "lobby_kombo"
         if schwert > 0.8:
-            return "lobby_falsch"
-        if max(self.passt(bild, "modus_pokal_pokal", STERN_BOX), self.passt(bild, "modus_pokal_pokal_neu", STERN_BOX)) > 0.85:
+            # Ranked lobby (after clan war): switch via the "game modes" menu like the trophy lobby, never "battle"
+            return "lobby_pokal" if self.rotes_x(bild) is None else "unbekannt"
+        if max(self.passt(bild, "modus_pokal_pokal", STERN_BOX), self.passt(bild, "modus_pokal_pokal_neu", STERN_BOX),
+               self.passt(bild, "modus_pokal_pokal_s12", STERN_BOX)) > 0.85:
             return "lobby_pokal"
         # New league lobby ("league 3", red swords with a number) was not recognised -> tapped into nothing for 20 min. Treat it
         # like the ladder lobby: switch the mode to merge via the "game modes" menu, never "battle". If a pop-up with a red X
@@ -338,7 +371,9 @@ class MTBot:
         self.g.tippe(428, 745)  # mode button right of "battle" (shows the trophy)
         time.sleep(2.5)
         menue = self.g.foto()
-        if self.passt(menue, "titel_spielmodi", (150, 180, 390, 260)) < 0.85:
+        titel = max(self.passt(menue, "titel_spielmodi", (150, 180, 390, 260)),
+                    self.passt(menue, "titel_spielmodi_neu", (150, 180, 390, 260)))
+        if titel < 0.85:
             self.speichern(menue, "spielmodi_fehlt")
             self.log("MODUS-WAHL: Menue 'Spielmodi' nicht erkannt - nichts gewaehlt")
             return False
@@ -355,6 +390,10 @@ class MTBot:
         ok = max(self.passt(f2, "modus_kombo_stern", STERN_BOX), self.passt(f2, "modus_kombo_stern_neu", STERN_BOX)) > 0.8
         self.log(f"MODUS-WAHL: Pokal-Lobby -> Merge-Modus ({'Stern erkannt' if ok else 'Stern fehlt'})")
         return ok
+
+    def lobby_gewuenscht(self) -> bool:
+        """Overridden by the module: something waits for the lobby, so do not tap 'play again'."""
+        return False
 
     @staticmethod
     def belohnung(bild) -> bool:
@@ -448,11 +487,11 @@ class MTBot:
 
     @staticmethod
     def rotes_x(bild):
-        """Red close button top right (advert pop-up). Pop-up 0.38/0.11, otherwise never > 0.35.
-        The "cards received!" window (clan donation) has the X at y=325, and a profile hung for 20 min.
-        Now search y 100-420; returns the y centre of the X (strongest red share) or None.
-        Test: 303 images without false alarm, both donation windows found.
+        """Red close button top right (advert pop-up). Now search y 100-420; returns the y centre of the X (strongest red share) or None. Test: 303 images without false alarm, both donation windows found.
         """
+        from engine.merge.belohnungen import seite
+        if seite(bild) in ("lobby", "saison"):
+            return None
         best = None
         for y0 in range(100, 421, 4):
             a = bild[y0:y0 + 37, 465:505].astype(int)
@@ -461,6 +500,16 @@ class MTBot:
             if rot > 0.3 and weiss > 0.06 and (best is None or rot > best[0]):
                 best = (rot, y0 + 18)
         return best[1] if best else None
+
+    def saison_reiter(self, bild) -> bool:
+        """Season tab open by mistake: back to the battle tab (never taps anything inside the tab)."""
+        from engine.merge.belohnungen import KAMPF_REITER, seite
+        if seite(bild) != "saison":
+            return False
+        self.log("SAISON-REITER offen: zurueck zum Kampf-Reiter")
+        self.g.tippe(*KAMPF_REITER)
+        time.sleep(1.5)
+        return True
 
     def pass_bildschirm(self, bild) -> bool:
         """Merge pass progress after the game: first the free 'collect' (collect the reward, costs nothing), then 'O.K.' at the
@@ -572,9 +621,7 @@ class MTBot:
         return bild[911:925, x - 7:x + 7].copy()
 
     def ist_clan(self, bild, i) -> bool:
-        """Clan symbol (crossed axes) on shop card i? Template eig_clan, checked on 31 shop captures: clan 0.97-1.00, other
-        symbols < 0.4.
-        """
+        """Ist clan."""
         v = self.v.get("eig_clan")
         if v is None:
             return False
@@ -587,8 +634,7 @@ class MTBot:
     @staticmethod
     def eigenschaft_aktiv(bild) -> bool:
         """Compare the symbol in the info window (top right, fixed at 385,184) with the trait symbols on the left (x~30); active =
-        green number below. Otherwise a goblin was sold at goblin 3/4 and bought again at once (loop). Match 0.75-0.85,
-        otherwise <= 0.56.
+        green number below. Otherwise a goblin was sold at goblin 3/4 and bought again at once (loop).
         """
         p = cv2.cvtColor(bild[172:197, 373:398], cv2.COLOR_BGR2GRAY)[2:-2, 2:-2]
         gr = cv2.medianBlur(cv2.cvtColor(bild[560:760, 5:60], cv2.COLOR_BGR2GRAY), 3)
@@ -758,6 +804,26 @@ class MTBot:
         return rot >= 0.2 and weiss >= 0.06
 
     @staticmethod
+    def goldkugeln(bild) -> list[tuple[int, int]]:
+        """GOLDEN ?/! orb, in placement AND fight. The disc is ~46x46 with a very constant
+        saturation of 151-163; dust clouds and flashes in the fight stay at <= 145.
+        """
+        hsv = cv2.cvtColor(bild[330:745, 95:470], cv2.COLOR_BGR2HSV)
+        h, s, v = hsv[..., 0], hsv[..., 1], hsv[..., 2]
+        m = ((h >= 18) & (h <= 30) & (s > 80) & (v > 215)).astype(np.uint8)
+        m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+        n, lab, st, _ = cv2.connectedComponentsWithStats(m)
+        aus = []
+        for i in range(1, n):
+            x, y, w, hh, a = (int(q) for q in st[i])
+            px, py = x + w // 2 + 95, y + hh // 2 + 330
+            if (px > 385 and py > 640) or (px < 160 and py < 400):  # own ruler / opponent's ruler
+                continue
+            if 36 <= w <= 64 and 34 <= hh <= 64 and 0.75 < w / hh < 1.35 and a >= 800 and 148 <= s[lab == i].mean() <= 172:
+                aus.append((px, py))
+        return aus
+
+    @staticmethod
     def kugeln(bild, gold: bool = False) -> list[tuple[int, int]]:
         """Orbs (?/!) are turquoise or purple and half transparent; the old brightness search did not find them over units (an
         orb lay there for 4 rounds). Only big blobs (>= 900 px) on the board.
@@ -765,7 +831,7 @@ class MTBot:
         """
         hsv = cv2.cvtColor(bild[380:745, 95:445], cv2.COLOR_BGR2HSV)
         h, s, v = hsv[..., 0], hsv[..., 1], hsv[..., 2]
-        aus = []
+        aus = MTBot.goldkugeln(bild)
         if gold:
             # Golden ?-orb = ruler quest level 3 (3-star troop or 24 elixir) lay above the mega knight and was never tapped. Colour
             # H 20-30, S > 80, V > 220, blob ~50x50. Unique in the placement phase (many golden effects in the fight); it must also
@@ -780,6 +846,8 @@ class MTBot:
                 if x > 385 and y > 640:
                     continue   # eigener Herrscher unten rechts
                 if 38 <= w <= 80 and 38 <= hh <= 80 and a >= 1000 and a / (w * hh) >= 0.45:  # 70 -> 80 (pulses, 73x69)
+                    if any(abs(x - q[0]) < 25 and abs(y - q[1]) < 25 for q in aus):
+                        continue
                     neu.append((x, y))
                     # Orb S ~156, almost square; 3-star flash S 111, 78x46 -> only saturated round blobs immediately
                     if a >= 1500 and 0.7 <= w / hh <= 1.4 and s[lab_g == i].mean() >= 135:
@@ -1787,7 +1855,7 @@ class MTBot:
                     except Exception as ex:
                         self.log(f"PLATZ unbekannt ({ex})")
                 neustart = os.path.join(LOGDIR, f"neustart_{self.profil}.txt")  # restart request -> to the lobby instead of play again
-                if ph == "ergebnis" and self.erneut_knopf(bild) and self.spiele < max_spiele and not os.path.exists(neustart):
+                if ph == "ergebnis" and self.erneut_knopf(bild) and self.spiele < max_spiele and not os.path.exists(neustart) and not self.lobby_gewuenscht():
                     self.g.tippe(171, 883)
                     self.neues_spiel("ERNEUT SPIELEN (Merge-Modus)")
                     time.sleep(6)
@@ -1847,6 +1915,8 @@ class MTBot:
                     self.g.tippe(201, 124)
                     time.sleep(0.6)
                     self.unbekannt_seit = time.time()
+                elif time.time() - self.unbekannt_seit > 2 and self.saison_reiter(bild):
+                    self.unbekannt_seit = time.time()  # wrong tab or hero window -> back to the battle tab
                 elif self.pass_bildschirm(bild):
                     pass  # check before the chest; the pass screen is purple too
                 elif time.time() - self.unbekannt_seit > 4 and self.rotes_x(bild) is not None:

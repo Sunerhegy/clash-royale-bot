@@ -9,6 +9,7 @@ values:
   allgemein:
     modus: ""
     reihenfolge:
+      - { id: rewards, enabled: true }
       - { id: requests, enabled: false }
       - { id: clan_war, enabled: false }
       - { id: ladder, enabled: true }
@@ -20,6 +21,9 @@ values:
       from: "08:00"
       to: "23:30"
     erkennung_intervall_min: 30
+  rewards:
+    aktiv: false
+    intervall_h: 4
   requests:
     aktiv: false
     karte: []
@@ -50,6 +54,11 @@ mode_loop:
     - { id: discovery, label: Accounts prüfen, kind: action, description: Emulator-Profile nach Spiel-Accounts durchsuchen (nur lesen) }
     - { id: pause_lobby, label: Geparkt (Pause/Zeitfenster), kind: wait, description: "Laufendes Match fertig, dann in der Lobby warten" }
     - { id: warten, label: Warten, kind: wait, description: "Nichts fällig – kurz warten, dann neu prüfen" }
+    - id: rewards
+      label: Belohnungen einsammeln
+      kind: action
+      description: "Pass Royale, Kronen und Events abholen, zurück in die Lobby"
+      mode: rewards
     - { id: ladder, label: "Pokalspiel: Kämpfen", kind: mode, description: "In der Lobby „Kämpfen“ tippen (nur Pokal-Accounts)", mode: ladder }
     - { id: ladder_match, label: Match läuft, kind: action, description: "Karten spielen: Taktik, Profi-Berater, Policy" }
     - { id: ergebnis, label: Ergebnis + Belohnungen, kind: action, description: "Sieg/Niederlage werten, lernen (TRAIN), Belohnungen wegtippen" }
@@ -68,10 +77,12 @@ mode_loop:
     - { from: discovery, to: lobby }
     - { from: lobby, to: pause_lobby, kind: if, label: Pause / außerhalb Zeitfenster }
     - { from: pause_lobby, to: lobby }
+    - { from: rewards, to: lobby }
+    - { from: lobby, to: rewards, kind: if, label: "1. fällig" }
     - { from: ladder, to: ladder_match }
     - { from: ladder_match, to: ergebnis }
     - { from: ergebnis, to: lobby }
-    - { from: lobby, to: ladder, kind: if, label: "1. fällig" }
+    - { from: lobby, to: ladder, kind: if, label: "2. fällig" }
     - { from: merge, to: mt_platzierung }
     - { from: mt_platzierung, to: mt_kampf }
     - { from: mt_kampf, to: mt_platzierung, kind: if, label: nächste Runde }
@@ -79,6 +90,6 @@ mode_loop:
     - { from: mt_ergebnis, to: lobby }
     - { from: mt_handy, to: lobby }
     - { from: mt_halt, to: lobby }
-    - { from: lobby, to: merge, kind: if, label: "2. fällig" }
+    - { from: lobby, to: merge, kind: if, label: "3. fällig" }
     - { from: lobby, to: warten, kind: else, label: nichts fällig }
     - { from: warten, to: lobby }

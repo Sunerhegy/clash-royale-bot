@@ -647,17 +647,6 @@ def waehle_angriff(bezahlbar, elixir, push_lane, hand=None, konter_spur=None,
     # After an expensive card little is left anyway; demanding two elixir reserve there is disproportionate. Cheap cards
     # keep the bigger buffer, since waiting costs almost nothing there.
     def _puffer(name):
-        # IN DOUBLE ELIXIR the reserve is halved.
-        #
-        # A strong player plays the second half differently from the first: elixir comes back twice as fast, and saving it
-        # then wastes it. The bot used to play the whole match the same because it did not know the game phase.
-        #
-        # The win condition gets the smallest buffer.
-        #
-        # That is how a cycle deck plays: the win condition goes as soon as it is there, again and again, and own elixir is not
-        # hoarded for it. A win condition waiting for 6 elixir comes two instead of four times per match.
-        #
-        # At 4 elixir cost and 0.5 buffer: out from 4.5.
         grund = 0.5 if info(name).role == "win_condition" else (
             1.0 if _kosten(name) >= 5 else 2.0)
         # Reserve experiment (see config.EB_RESERVE_VERSUCH).
@@ -1120,35 +1109,6 @@ def waehle(bezahlbar, state, elixir, push_lane, hand=None, konter_spur=None,
 
     gefahr = bedrohungen(state)
 
-    # Do not react to every small thing.
-    #
-    # Even after the fix above about 70 % of moves went to defence. Part of that does not pay off: against a single skeleton
-    # or bat the tower does the job alone, and the spent elixir is missing in the attack. Whoever only defends destroys no
-    # tower, and without a destroyed tower there are no trophies.
-    #
-    # So: a single harmless unit (threat level 1) is ignored. As soon as several come together or something serious is
-    # among them, defend as before.
-    # WHEN BEHIND, THE WIN CONDITION MAY GO EVEN UNDER PRESSURE.
-    #
-    # Measured over the logged crown scores:
-    #
-    #     score   win condition in hand   of that played
-    #      -1            38.9 %                8.6 %
-    #       0            21.6 %               14.3 %
-    #      +1            18.3 %               11.8 %
-    #
-    # When behind the win condition is in hand almost TWICE as often and played HALF as often: one crown behind and only
-    # defending.
-    #
-    # The cause is structural, not tactical: whoever is behind is usually under pressure. Then the defence branch below
-    # fires, and the attack branch (the only place the deficit is considered) never gets a turn. The win condition cannot
-    # defend (it targets buildings only), so it piles up.
-    #
-    # Conditions so this is not suicide:
-    #   - there is a compelling reason (deficit or damaged tower)
-    #   - after the win condition enough is left for a cheap defence
-    #   - what approaches is not deadly yet (level 4+ would be a tank or an enemy win condition, which must be defended
-    #     first, or the tower falls at once)
     zwang_jetzt = muss_angreifen(state)
     if zwang_jetzt and gefahr:
         schlimmste = max((info(d.label).threat for d in gefahr), default=0)

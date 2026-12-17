@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import difflib
 import os
+import random
 import re
 import sys
 import time
@@ -33,6 +34,7 @@ import numpy as np
 
 from engine.merge.mt_bot import (MTBot, LADEN_X, LADEN_Y, BANK, FELDER, VORNE, HINTEN, LOGDIR)
 from engine.merge.mt_elixier import elixier as elixier_lesen
+from engine.merge import mt_planer, mt_turbo
 from engine.merge.mt_karten import karte_name, _TPL as _KTPL, _LAB as _KLAB
 from engine.merge.ki_modell import KIModell, PARAMETER
 from engine.merge import kauf_lerner  # learning buy advisor
@@ -40,7 +42,7 @@ from engine.merge.merkmale import Merkmal, versuch  # noqa: E402
 LERN_PROFILE = Merkmal("lern_profile", "experimental")  # experimental profiles act on it first; all profiles share the training data
 from engine import viel_glueck
 
-VERSION = "ki134"
+VERSION = "ki213"
 import difflib
 # Known modifier titles (German UI, read from the blue mode window). OCR misreads such as "Sternevorbeil" are matched
 # fuzzily.
@@ -51,7 +53,13 @@ MODI_BEKANNT = ("Sternevorteil", "Aufstieg", "Eigenschaftsgeschenk", "Sphaerenpa
                 # Newer modes (OCR variants such as "Grabisstarb", "ElixiecFest", "Klarer Ceist")
                 "Gratisstart", "Elixierfest", "Klarer Geist", "Schadensfeld", "Abgrundfeld",
                 # Texts taken from mode window captures
-                "Vier Sterne", "Sprungfeld")
+                "Vier Sterne", "Sprungfeld",
+                # Season 12 training modes (OCR "Mombo-Training", "Eigenschafustraining"): merge training = elixir orb
+                # 1/2/3 on merge 1/2/3, trait training = 1/3/10 elixir on trait level 1/2/3, trade training = 2/3/4
+                # elixir for selling a 2-star unit (1st/2nd/3rd sale)
+                "Kombo-Training", "Eigenschaftstraining", "Tauschtraining", "Handelstraining",
+                "Schlauer Handel", "Erste Wahl", "Eigenschaftenattrappe", "Monsterdrink", "Bank der Pandora",
+                "Letztes Gefecht", "Du gehoerst mir", "Feldtraining", "Gebaeudetraining", "Ausruestungstraining")
 # Ascension = rightmost bench slot (health bar x of the bench units 135/191/247/303/358)
 AUFSTIEG_X = 358
 # Poison mode: "From round to round more tiles turn poisonous. Units on them take damage over time." Poison glows
@@ -66,7 +74,7 @@ GIFT_PROFILE = Merkmal("gift_profile", "all")  # avoiding poison won its first g
 # Modes that reward merging (texts from the blue window): star advantage (more stars = more damage, less taken),
 # dominance (3/4 star bonus HP/damage), combo bonus (free 1-star base unit on merge), 3-star fantasy (3 stars +100 % HP,
 # +50 % damage). 2+ two-star units at end of R3 -> place 2.59 (n=29), none -> 3.14 (n=14). Merge before a new boss there.
-VEREIN_MODI = ("Sternevorteil", "Vorherrschaft", "Kombobonus", "3-Sterne-Fantasie", "Vier Sterne")
+VEREIN_MODI = ("Sternevorteil", "Vorherrschaft", "Kombobonus", "3-Sterne-Fantasie", "Vier Sterne", "Kombo-Training")
 # Use the game modes; high-star units often beat good combos.
 # "Four stars": the unit pool is doubled and more units are in the shop (OCR variants "Vier Sberne", "Wier Scerne").
 # More copies in the shop = merging pays twice -> merge mode.
@@ -100,10 +108,7 @@ GESCHENK_BONUS = 3.0
 # bench (sale returns price - 1).
 # Enabled on all profiles; only some accounts ever get this mode.
 GRATIS_PROFILE = Merkmal("gratis_profile", "all")
-# Learning buy (experimental profiles): a new 5-cost unit had no card template -> UNREADABLE, never bought. Per bot run at
-# most LERN_MAX buys from round LERN_AB when the team is full and only a cycle would be next; then read the info window ->
-# name/trait in the log, shop capture lern_laden.
-LERN_PROFILE = Merkmal("lern_profile", "experimental")
+LERN_PROFILE = Merkmal("lern_profile", "off")
 LERN_AB = 4
 LERN_MAX = 3
 # Early trait: in round 1 (3 units) an active trait (2 equal) won 80-85 %, without 64-68 %; noble 93-96 %, undead
@@ -121,12 +126,6 @@ GLUECK_KAMPF_PROFILE = Merkmal("glueck_kampf_profile", "all")
 START_INFO_SEK = 9.0
 FRUEH_EIG_RUNDEN = 2
 FRUEH_EIG_BONUS = 3.0
-# Trait of the starting unit from the trait bar bottom left (grey symbol + "1/2" at x 30, y 716) instead of the info
-# window. START-INFO cost 1.9-4.2 s of ~21 s placement in R1; R1 with only 1 buy (empty slot) lost 1.7-2.5 lives instead
-# of ~1.0. Test: 422/422 correct, ~1 ms (mean template per trait, margin to second best >= 0.3). Only if the starting
-# unit stands alone on the board and exactly 1 symbol is present; otherwise the info window as before.
-# Name from (trait, melee row y<600): 587/587 readings unambiguous, except goblin and forest ranged units (2 starting
-# units each); there the name stays open.
 EIG_LEISTE_PROFILE = Merkmal("eig_leiste_profile", "all")
 EIG_LEISTE_DATEI = os.path.join(os.path.dirname(os.path.abspath(__file__)), "eig_leiste.npz")
 EIG_LEISTE_MIN = 0.85
@@ -160,7 +159,7 @@ NEMU_PROFILE = Merkmal("nemu_profile", "all")
 START_NAMEN = {("adel", True): ("Ritter",), ("adel", False): ("Prinzessin",),
                ("clan", True): ("Barbar",), ("clan", False): ("Bogenschuetzin",),
                ("untot", True): ("Koenigsgeist",), ("untot", False): ("Bomber",),
-               ("kobold", False): ("Speerkobold", "Blasrohrkobold"),
+               ("kobold", True): ("Kobold",), ("kobold", False): ("Speerkobold", "Blasrohrkobold"),
                ("wald", False): ("Feuerwerkerin", "Magieschuetze")}
 
 
@@ -199,18 +198,10 @@ def modus_name(roh: str) -> str:
         return "Giftzone"
     if tl.endswith("fluss") and len(tl) > 6:
         return "Fluss"
-    for m in MODI_BEKANNT:
-        if difflib.SequenceMatcher(None, t.lower(), m.lower()).ratio() > 0.75:
-            return m
-    return t.strip()
+    wert, m = max((difflib.SequenceMatcher(None, t.lower(), m.lower()).ratio(), m) for m in MODI_BEKANNT)
+    return m if wert > 0.75 else t.strip()
 
 
-# Know the modes and use them. The blue window was missed in 7 of ~45 games. During placement the game shows the mode
-# permanently as a hexagon symbol bottom right (centre x 420, y 855), one image per mode. Templates (24x24 grey) from
-# round start captures with a recognised mode. Test (leave-one-game-out): 74 correct, 0 wrong at score >= 0.8;
-# lobby/result/mode window never >= 0.8.
-# Templates for the newer modes too (6 medoids each). Check on 1054 captures: 1011 correct, 0 wrong, 43 below 0.8;
-# lobby/result 0 of 283 >= 0.8.
 MODUS_TPL_DATEI = os.path.join(os.path.dirname(__file__), "..", "..", "runtime", "data", "merge", "modus_tpl.npz")
 MODUS_SYMBOL_MIN = 0.8
 _MODUS_TPL = None
@@ -235,23 +226,11 @@ def modus_symbol(bild):
 # the analysis clearly favours it (merges by R3: 0 -> place 3.26, 2 -> 2.12). So experimental profiles play the arm fixed
 # until it has VVB_TEST_N games; the others are the comparison group.
 VVB_TEST_N = 10
-# 2-star units on the board predict the place best (rank correlation end of R3 +0.34, R4 +0.37; elixir value only +0.23,
-# bosses +0.11). End of R3: 0 two-star -> place 3.26 (n=31), 2 -> 2.30 (n=33); end of R4: 3+ -> 2.1. Still the AI swapped a
-# 2-star unit for a 1-star non-boss unit ~11x a day (penalty/main-trait bonus weighed as much as a whole star).
-# Now: a board unit with more stars only leaves the board for a boss; a bench unit with more stars replaces a 1-star
-# non-boss unit on the board.
-# Star protection on all profiles: without it 0-1 two-star units by R3 and 34 swaps of a 2-star unit for a 1-star boss in
-# a day. The number of 2-star units is the strongest place factor (R4 0 -> 3.18, 4 -> 2.28).
 STERN_SCHUTZ_PROFILE = Merkmal("stern_schutz_profile", "all")
-# The swap did not score traits at all (staerke() only knows cost/stars/level/main-trait bonus). Example: a lone clan
-# unit replaced a unit that kept undead 2 active, which in trait gift mode also cost 1 elixir per round. Active traits in
-# R4: 0 -> 2.8 lives lost, 1 -> 1.2. Now every gained/lost trait level counts EIG_STUFE_WERT in the swap (about one
-# 1-star unit), +1 in trait gift.
-# Off on all profiles: with the same sternwert rule the profile using it averaged 2.70 vs 2.17 without, bought 25x
-# 'staerker' vs 57x and had 7.4 instead of 8.3 stars at end of R3. The trait weight works against the star value rule,
-# which acts via staerker/swap.
-EIG_SCHUTZ_PROFILE = Merkmal("eig_schutz_profile", "off")
-EIG_STUFE_WERT = 2.0
+EIG_SCHUTZ_PROFILE = Merkmal("eig_schutz_profile", "all")
+EIG_STUFE_WERT = 2.5
+PAARE_PROFILE = Merkmal("paare_profile", "all")
+PAAR_BONUS, VIERER_BONUS, HAUPT_MAX = 2.5, 1.5, 0.5
 # Spend leftover elixir during the rounds unless a needed expensive unit (e.g. 5 elixir) is in the shop. Seen: 13 elixir
 # in the fight with an empty bench, 18 elixir in R5. Spend in placement (nothing else to do) and in the fight; shop,
 # prices and elixir are just as readable in the fight.
@@ -261,9 +240,6 @@ REST3_PROFILE = Merkmal("rest3_profile", "all")  # all profiles
 # Items by effect (wand/glass/blessing not on the strongest carrier, spyglass/prince lance on ranged units)
 ITEM_PROFILE = Merkmal("item_profile", "all")  # after 8 games place 1.88 (before 2.45-2.76) -> all profiles
 ITEM_NEU = ("weg", "egal", "opfer")
-# Protected merge accounts exploit, experimental ones explore. Games by number of clearly weak arms (mean > 1.5 below the
-# best, n >= 30): 0 -> +1.7 trophies/game, top 2 44 % (n=62); 1 -> 0.0 / 36 % (n=94); 2 -> -9.5 / 9 % (n=22). Thompson
-# played at least one weak arm in ~60 % of games (boss_bonus 2.5/4.0, jagd_rest 2, boss_feld 0, zyklus_reserve 0 ...).
 AUSNUTZEN_PROFILE = Merkmal("ausnutzen_profile", "stable")
 AUSNUTZEN_N = 30  # only once EVERY arm of the parameter has this many games
 # Also NUR_TEST parameters whose arms all have >= AUSNUTZEN_N games. They used to be removed for exploiting profiles,
@@ -276,11 +252,70 @@ KAMPF_EIG_PROFILE = Merkmal("kampf_eig_profile", "off")  # reverted: 24 games me
 # laden_eig() returns None during the fight (all three cards without trait) -> table from all logged BUY lines (most
 # common trait per name, n >= 400)
 NAME_EIG = {"Banditin": "wald", "Barbar": "clan", "Blasrohrkobold": "kobold", "Bogenschuetzen-Koenigin": "clan",
-            "Bogenschuetzin": "clan", "Bomber": "untot", "Boss-Banditin": "wald", "Drachenbaby": "wald",
-            "Feuerwerkerin": "wald", "Goldener Ritter": "adel", "Hexe": "untot", "Koboldkaefig": "kobold",
-            "Koboldmaschine": "kobold", "Koboldvernichter": "kobold", "Koenigsgeist": "untot", "Koenigsriese": "adel",
+            "Bogenschuetzin": "clan", "Bomber": "untot", "Boss-Banditin": "wald", "Feuerwerkerin": "wald",
+            "Goldener Ritter": "adel", "Hexe": "untot", "Kobold": "kobold", "Koboldmaschine": "kobold",
+            "Koboldvernichter": "kobold", "Koenigsgeist": "untot", "Koenigsriese": "adel", "Magieschuetze": "wald",
             "Musketierin": "adel", "Prinzessin": "adel", "Riese": "clan", "Riesenskelett": "untot", "Ritter": "adel",
-            "Skelettkoenig": "untot", "Speerkobold": "kobold", "Walkuere": "clan"}
+            "Skelettkoenig": "untot", "Speerkobold": "kobold", "Walkuere": "clan",
+            "Mini-PEKKA": "boss", "Megaritter": "boss", "PEKKA": "boss", "Dunkler Prinz": "boss", "Henker": "boss"}
+# Season 12: every unit has a second trait (warrior, tank, ranger, superstar, assassin, blaster). Shop cards show two
+# symbols, the old single-symbol reader only sees one -> traits by name from this table.
+ZWEIT_EIG = {"Feuerwerkerin": "blaster", "Ritter": "tank", "Bogenschuetzin": "ranger", "Speerkobold": "blaster",
+             "Bomber": "blaster", "Barbar": "assassine", "Kobold": "assassine", "Dunkler Prinz": "krieger",
+             "Musketierin": "ranger", "Walkuere": "krieger", "Riesenskelett": "tank", "Blasrohrkobold": "ranger",
+             "Koboldvernichter": "krieger", "Koenigsgeist": "assassine", "Magieschuetze": "ranger", "PEKKA": "superstar",
+             "Henker": "blaster", "Mini-PEKKA": "assassine", "Megaritter": "tank", "Koenigsriese": "superstar",
+             "Banditin": "assassine", "Riese": "tank", "Hexe": "superstar", "Prinzessin": "blaster",
+             "Koboldmaschine": "superstar", "Skelettkoenig": "krieger", "Goldener Ritter": "krieger",
+             "Bogenschuetzen-Koenigin": "superstar", "Boss-Banditin": "tank"}
+ZWEIT_EIG_PROFILE = Merkmal("zweit_eig_profile", "all")
+PLAENE = {
+    "tank": ({"Riese", "Ritter", "Megaritter", "Boss-Banditin"},
+             {"Magieschuetze", "Bogenschuetzin", "Musketierin"}, {"Boss-Banditin", "Magieschuetze", "Riese"}, 0.5),
+    "clan": ({"Bogenschuetzin", "Bogenschuetzen-Koenigin", "Walkuere", "Riese"},
+             {"PEKKA", "Mini-PEKKA"}, {"Walkuere", "Bogenschuetzin", "Bogenschuetzen-Koenigin"}, 0.3),
+    "adel": ({"Goldener Ritter", "Musketierin", "Ritter", "Prinzessin"},
+             {"Dunkler Prinz", "Mini-PEKKA", "Boss-Banditin", "Feuerwerkerin"}, {"Goldener Ritter"}, 0.0),
+    "ass": ({"Mini-PEKKA", "PEKKA", "Dunkler Prinz", "Megaritter"},
+            {"Goldener Ritter", "Walkuere", "Musketierin"}, {"PEKKA", "Walkuere"}, -0.2),
+}
+PLAN_PROFILE = Merkmal("plan_profile", "all")
+AUFGABE_PROFILE = Merkmal("aufgabe_profile", "all")  # claim ruler quest rewards (mt_aufgabe)
+AUFGABE_MAX = 5  # opening attempts per phase
+PLAN_KERN, PLAN_HILFE, PLAN_STERN = 0.8, 0.4, 0.4  # elixir value of core / support unit, per star of a carry
+PLAN_AB, PLAN_WECHSEL = 2.0, 1.0  # score from which a plan counts; lead another plan needs to take over
+
+
+def plan_punkte(plan: str, einheiten) -> float:
+    """How well the own units fit a target board (different names, more stars count more)."""
+    kern, hilfe, _, start = PLAENE[plan]
+    beste = {}
+    for u in einheiten:
+        if u.name:
+            beste[u.name] = max(beste.get(u.name, 0), u.sterne)
+    return start + sum((1.0 if n in kern else 0.6) * (1 + 0.8 * (max(1, st) - 1))
+                       for n, st in beste.items() if n in kern or n in hilfe)
+
+
+def plan_waehlen(alt: str | None, einheiten) -> str | None:
+    """Target board for the current units; keeps the old one unless another is clearly ahead."""
+    p = {k: plan_punkte(k, einheiten) for k in PLAENE}
+    neu = max(p, key=p.get)
+    if alt in p and p[alt] >= PLAN_AB and p[neu] < p[alt] + PLAN_WECHSEL:
+        return alt
+    return neu if p[neu] >= PLAN_AB else None
+
+
+def plan_bonus(plan: str | None, name, sterne: int = 1) -> float:
+    if plan not in PLAENE or not name:
+        return 0.0
+    kern, hilfe, traeger, _ = PLAENE[plan]
+    if _V178["neu"] and plan == "tank":
+        w = TANK_KERN_WERT if name in kern else TANK_HILFE_WERT if name in hilfe else 0.0
+        return w + (PLAN_STERN * max(1, sterne) if name in traeger else 0.0)
+    w = PLAN_KERN if name in kern else PLAN_HILFE if name in hilfe else 0.0
+    return w + (PLAN_STERN * max(1, sterne) if name in traeger else 0.0)
+STUFEN_ZWEIT = (2, 4)
 # ORDNEN targets from GITTER instead of the old points (270,600)/(x,700), which lay between two hexes or at the bench
 # edge (32 of 323 ORDNEN without effect). SETZE (99 % OK) keeps the old points.
 # Reverted after 8 games (mean 3.13 vs 2.18 before); mechanically fine, but suspect your own change first. Code stays,
@@ -319,10 +354,6 @@ FERN_AB_PROFILE = Merkmal("fern_ab_profile", "stable")
 # The learner kept pulling clearly bad arms (last 40 games: jagd_rest=2 7x, places 3-4; boss_bonus=4.0 4x). Arms with mean
 # + AUSSORT_SE standard errors below the best arm's mean are replaced by the best arm.
 AUSSORT_PROFILE = Merkmal("aussort_profile", "experimental")
-# Threshold 2.0 -> 1.0. More than half of the games played at least one weak arm (mean > 1.5 below the best, n >= 30):
-# -4.5 trophies/game, top 2 23 % vs +1.7 / 41 % without. With 2.0 SE only boss_bonus 4.0 and jagd_rest 2 dropped out;
-# boss_bonus 2.5 (1.5 SE), fuell_warte 1 (1.6), zyklus_reserve 0 (1.3), boss_feld 0 (1.2) kept being pulled. Among close
-# arms (< 1 SE) learning continues.
 AUSSORT_SE = 1.0
 # Early value per unit (ki_modell.einheit_frueh, learns after every game on all profiles) adds to buy and board strength
 # in R1-R3.
@@ -353,22 +384,12 @@ TAUSCH_ZUERST_PROFILE = Merkmal("tausch_zuerst_profile", "all")
 # first UNLESBAR_SEK of a round wait briefly for a priceless shop card (at most UNLESBAR_MAX passes), except for
 # merge/3 stars/boss/target.
 UNLESBAR_SEK = 6.0
-# 2 stars beat the full slot. End of R1 gap + 2 stars -> place 2.68 (n=34), full without 2 stars -> 2.81 (n=378); R2 gap +
-# 1-2x 2 stars -> 2.67/2.45, full without -> 2.97. 2-star units at R4: 0 -> 3.18, 4 -> 2.28, 5 -> 1.33. The shop reshuffles
-# after every buy, so a deferred merge is mostly gone (41x LUECKE-VORRANG in R1 in a day). Only these profiles still defer
-# arrow buys for gaps:
-# all profiles merge first
 LUECKE_PFEIL_PROFILE = Merkmal("luecke_pfeil_profile", "off")
 # Sell by dragging onto the shop (below the bench)
 ZIEH_VERKAUF_PROFILE = Merkmal("zieh_verkauf_profile", "all")
 # Short drag also for SETZE/TAUSCH/ORDNEN/AUFSTIEG. Drag sale: 0.7-0.9 s instead of ~3 s, 4/4 OK. Before: SETZE 99.5 %,
 # ORDNEN 89 %, ~430 swaps each.
 ZUG_KURZ_PROFILE = Merkmal("zug_kurz_profile", "all")
-# Short drag on all profiles: SETZE 4/4 + ORDNEN 5/5 OK at 1.15 s per drag vs SETZE 7/7 + ORDNEN 9/11 at 1.86 s.
-# Verify swaps: a swap without effect still swapped the bookkeeping -> a new unit counted as the wrong 1-star unit, a
-# "merge" by name landed as 1 star on the bench, and an item went to the wrong unit. Now: compare crops at the bench and
-# board spot before/after the drag; nearly equal on average -> swap failed, undo the bookkeeping.
-# Calibration (R1 captures 2 s apart): different units max 0.65 (p99 0.64), same unit median 0.88.
 TAUSCH_GLEICH = 0.72
 UNLESBAR_MAX = 4
 # After every buy the shop reshuffles and the new cards appear briefly ENLARGED (fade-in animation). A capture in that
@@ -380,14 +401,6 @@ ANIM_WARTE_PROFILE = Merkmal("anim_warte_profile", "all")
 ANIM_WARTE_MAX = 3
 ANIM_WARTE_PAUSE = 0.3
 ANIM_WARTE_REST = 4.0  # not anymore when fewer seconds than this remain until the drag lock
-# "Ace" (A/B, experimental): bring one 2-star 2-cost troop to 3 stars on purpose. Games to R5: 2-star 2-cost units at end
-# of R3 0 -> place 2.39 (n=92), 1 -> 2.35, 2 -> 2.10, 3 -> 2.02 (n=45); 3 stars already in R3 -> 1.96 instead of 2.31.
-# Buy reason regression R2-R3: staerker -0.03/buy (no effect), cycle -0.077. Strategy guides: one ace unit to 3 stars,
-# reshuffle the shop by buy+sell (1 elixir).
-# Rule: R2-R3, own 2-star 2-cost troop and an affordable cycle -> no "staerker" buy (card falls through to copy/cycle).
-# A/B: only games with (game // 2) % 2 == 0 (orthogonal to the parity A/B).
-# A/B end: with ace n=15 place 2.53, without n=15 2.60 (p=0.50). Mechanism missed: more cycles in R2/R3 (1.77 vs 0.92)
-# but FEWER merges (1.92 vs 2.42) and 2-star units on the R3 board (2.77 vs 3.58) -> off. Code stays.
 ACE_PROFILE = Merkmal("ace_profile", "off")
 ACE_AB = Merkmal("ace_ab", "experimental")
 ACE_RUNDEN = (2, 3)
@@ -396,28 +409,19 @@ NUR_TEST = ("boss_ab", "boss_vorrang", "zyklus_reserve", "fuell_warte", "leben_a
 # New bandit parameters start on experimental profiles; the others use the old value.
 # fuell_billig became a bandit arm on all profiles after 28 games (13x top 2)
 
-# Cost and trait per unit (from ~5000 logged buys)
-# Royal giant, musketeer, giant, giant skeleton and goblin demolisher cost 3 (elixir before/after the buy: royal giant 23x
-# 3 / 4x 2, musketeer 21x 3 / 4x 2); the buy logs showed 2 because the digit wobbled
-KOSTEN = {"Barbar": 2, "Blasrohrkobold": 2, "Bogenschuetzin": 2, "Bomber": 2, "Feuerwerkerin": 2,
-          "Koenigsgeist": 2, "Prinzessin": 2, "Ritter": 2, "Speerkobold": 2, "Magieschuetze": 2,
-          "Koboldvernichter": 3, "Koenigsriese": 3, "Musketierin": 3, "Riese": 3, "Riesenskelett": 3,
-          "Banditin": 3, "Drachenbaby": 3, "Hexe": 3, "Koboldkaefig": 3, "Walkuere": 3,
-          "Bogenschuetzen-Koenigin": 4, "Boss-Banditin": 4, "Goldener Ritter": 4, "Koboldmaschine": 4,
-          "Skelettkoenig": 4,
-          "Super-Megaritter": 5, "Super-PEKKA": 5, "Super-Mini-PEKKA": 5, "Super-Moench": 5,
-          # New boss: info window 'Super-Dunkler-Prinz' with eig=None counted as a weak unknown unit (2.6), the giant was swapped in
-          # and the boss sold for an archer
-          "Super-Dunkler-Prinz": 5,
-          # New boss: INFO 'dasel Superschweinereiter' eig=None (no hyphen, so no boss) -> swapped for a giant (2.6 vs 6.3)
-          "Super-Schweinereiter": 5}
+KOSTEN = {"Barbar": 2, "Bogenschuetzin": 2, "Bomber": 2, "Feuerwerkerin": 2, "Ritter": 2, "Speerkobold": 2, "Kobold": 2,
+          "Blasrohrkobold": 3, "Koenigsgeist": 3, "Magieschuetze": 3, "Koboldvernichter": 3, "Musketierin": 3,
+          "Riesenskelett": 3, "Walkuere": 3, "Dunkler Prinz": 3, "PEKKA": 3, "Henker": 3,
+          "Koenigsriese": 4, "Banditin": 4, "Riese": 4, "Hexe": 4, "Prinzessin": 4, "Koboldmaschine": 4,
+          "Mini-PEKKA": 4, "Megaritter": 4,
+          "Bogenschuetzen-Koenigin": 5, "Boss-Banditin": 5, "Goldener Ritter": 5, "Skelettkoenig": 5}
 NAMEN = list(KOSTEN)
-BOSSE = {n for n in NAMEN if n.startswith("Super-")}
+# Ace (Ass) has the purple symbol the reader calls "boss"; all former boss logic now applies to these units
+BOSSE = {"Mini-PEKKA", "Megaritter", "PEKKA", "Dunkler Prinz", "Henker"}
 # The boss shop card shows the boss, but karte_name only reports "Boss". The 6 boss templates belong to fixed bosses (522
 # boss cards: margin to the second-best boss template >= 0.44). Example: super P.E.K.K.A 1 star on the board, P.E.K.K.A in
 # the shop (5 elixir, no green arrow) -> musketeer bought instead of the 2-star P.E.K.K.A.
-BOSS_VORLAGEN = {2: "Super-Mini-PEKKA", 6: "Super-Moench", 8: "Super-Megaritter", 22: "Super-PEKKA", 28: "Super-PEKKA",
-                 46: "Super-Megaritter", 52: "Super-Dunkler-Prinz", 53: "Super-Schweinereiter"}
+BOSS_VORLAGEN = {}  # season 12: no boss shop cards any more, every Ace card has its own template
 # Template 53 = super hog rider (mean of 3 learning-buy shop captures, r 0.86-1.0 among each other). Matches 109/236
 # UNREADABLE captures (r >= 0.7, nothing between 0.6 and 0.75), 0 conflicts with 6962 recognised shop cards (max r 0.29).
 # Template 52 = super dark prince (found via learning buy: INFO 'Super-Dunkler-Prinz' eig=boss). Matches 48/102 UNREADABLE
@@ -437,23 +441,15 @@ def boss_name(bild, i):
     v = (g - g.mean()) / g.std()
     r = (_KTPL * v).mean(axis=(1, 2))
     k = int(np.argmax(r))
-    if str(_KLAB[k]) != "Boss" or r[k] < 0.7:
+    if str(_KLAB[k]) != "Boss" or r[k] < 0.7 or not BOSS_VORLAGEN:
         return None
     return BOSS_VORLAGEN.get(max(BOSS_VORLAGEN, key=lambda j: r[j]))
 # Ranged units -> back row (bosses/melee in front)
-FERN = {"Musketierin", "Bogenschuetzin", "Prinzessin", "Feuerwerkerin", "Blasrohrkobold", "Speerkobold",
-        "Bomber", "Hexe", "Drachenbaby", "Bogenschuetzen-Koenigin", "Magieschuetze", "Koboldvernichter"}
+FERN = {"Mini-PEKKA", "Musketierin", "Bogenschuetzin", "Prinzessin", "Feuerwerkerin", "Blasrohrkobold", "Speerkobold",
+        "Bomber", "Hexe", "Henker", "Bogenschuetzen-Koenigin", "Magieschuetze", "Koboldvernichter"}
 STUFEN = {"adel": (2, 4, 6), "wald": (2, 4, 6), "clan": (2, 4, 6), "kobold": (2, 4, 6), "untot": (2, 4, 6)}
-# Plan "nutzer" = comp "boss 4 (monk, P.E.K.K.A, mega knight, mini P.E.K.K.A) + clan 2 or forest 2"; the tree (forest) pairs
-# very well with P.E.K.K.A. Without it the AI looked random: 52 games never 4 bosses; 0 bosses place 3.43 (n=14), 1: 2.71,
-# 2: 2.35, 3: 2.25. In 33 of 116 rounds a boss lay in the shop at round end, 32 times with <= 2 elixir (spent elsewhere).
-NUTZER_EIG = ("wald", "clan")
-NUTZER_MALUS = 1.5  # noble/goblin/undead only gap fillers to be replaced later
-# Why opponents win: the result screens show all 4 final boards. Winners have several 3- and 4-star units and at most 1
-# boss, we mostly 1/2 stars and 2 bosses. Own games after the game update: more bosses at end of R4 -> worse (0 bosses
-# 2.15, 1-3 bosses 2.8), star value without bosses -> better (high 1.70, low 3.24). Bosses still helped before the update.
-# Now: no boss priority, no boss saving, no boss bonus, no sale for new bosses; copy of an own 2-star unit (next copy -> 3
-# stars) right after merges, before "staerker" and cycle; a 1-star boss does not displace a 2-star unit.
+NUTZER_EIG = ("clan", "adel", "wald")
+NUTZER_MALUS = 1.5
 STERNE_PLAN_PROFILE = Merkmal("sterne_plan_profile", "all")
 # A full bench brings little because no new units can be bought. In R7+ the bench held 4-5 units at round end in 32-40 %
 # of rounds and elixir was left (>= 3 elixir in 27 % of those rounds, otherwise 3 %). Full bench = no buy = no new shop.
@@ -464,21 +460,10 @@ STERNE_PLAN_PROFILE = Merkmal("sterne_plan_profile", "all")
 # are not stronger than the weakest board unit from 3 bench units or from round 5 (until round 4 the strongest stays as a
 # replacement for the next team slot); with a full bench always the weakest 1-star unit.
 BANK_LUFT_PROFILE = Merkmal("bank_luft_profile", "all")
-# Cycles in R1-R3: 0 -> place 2.78 (n=129) / 2.76, >= 3 -> 2.14 (n=37) / 2.31. 2 stars at end of R3: 0 -> 3.3, 4 -> 2.2.
-# A cycle (buy + instant sale) costs only 1 elixir net, but required elixir - price >= jagd_rest (2) -> never a cycle with
-# 3-4 elixir left. Now in R1-R3: cycle if jagd_rest elixir remains after the cycle.
 ZYKLUS_FRUEH_PROFILE = Merkmal("zyklus_frueh_profile", "off")  # reverted (2.585 vs 2.525)
-# Lives before R4 >= 8 -> place 1.8-1.9 (n=95), 4-5 -> 2.9-3.3.
-# Lives lost in R1 per board unit: magic archer 0.51 / 0.57, dart goblin 0.66 / 0.38, musketeer 0.79 / 0.24; valkyrie
-# 1.52 / 1.96, royal giant 1.67 / 1.74 (mean 1.0). Only when filling in round 1.
 R1_WAHL_PROFILE = Merkmal("r1_wahl_profile", "off")  # reverted (2.585 vs 2.525)
 R1_GUT = ("Magieschuetze", "Blasrohrkobold", "Musketierin")
 R1_SCHLECHT = ("Walkuere", "Koenigsriese")
-# 1-star units on the board in R4: 0 -> place 1.73 / 1.97, 1 -> 2.26, 2-3 -> 2.6-2.7, 4+ -> 3.2-3.3. Bench in R4: 0-1 ->
-# 2.7-2.8, 3 -> 2.0-2.2; leftover elixir has no influence. More cycles alone did nothing (more cycles, fewer merges).
-# Every own 1-star troop (board OR bench) turns its shop card into a merge -> more different troops = more arrows.
-# Rule: R1-R4 keep a cycle card (<= 3 elixir, new troop, no boss) instead of selling it while the bench has < BANK_POOL_MAX
-# and >= 2 elixir remain; bench air sells in R1-R4 only from BANK_POOL_MAX + 1.
 BANK_POOL_PROFILE = Merkmal("bank_pool_profile", "off")  # reverted (2.585 vs 2.525)
 BANK_POOL_MAX = 3
 BANK_POOL_BIS = 4
@@ -487,9 +472,12 @@ BANK_POOL_BIS = 4
 # afterwards (copy/staerker need < 4). Bench air sells units without a partner only from 4 bench units (space needed).
 BEHALTEN_PROFILE = Merkmal("behalten_profile", "all")
 BEHALTEN_MAX_BANK = 3
+UMWAELZEN_PROFILE = Merkmal("umwaelzen_profile", "all")
+UMWAELZEN_AB, UMWAELZEN_REST = 5, 3  # round, elixir that stays
 # Ruler with +1 elixir per merge: each merge returns 2 elixir instead of 1 there (arrow/pair before filling is more
 # affordable)
 from engine.merge.merkmale import VEREIN_ELIX  # noqa: E402  (by hero: merge.hero)
+EMPRESS_MAX = 5  # season 12: spirit empress gives +1 elixir for at most 5 merges per round
 BEHALTEN_ELIX_PLATZ = 6  # make room with a full keep-bench from this much elixir
 BANK_LUFT_AB = 3  # from this many bench units sell units without a partner (the bench has 5 slots)
 BANK_LUFT_MAX = 5  # at most this many bench air sales per round
@@ -516,15 +504,6 @@ TAUSCH_WABE_PROFILE = Merkmal("tausch_wabe_profile", "all")
 TAUSCH_ZEIT_PROFILE = Merkmal("tausch_zeit_profile", "all")
 SPERRE_SEK = (15.5, 19.5, 22.5, 25.5, 28.5, 31.0, 33.0)  # round 1..7+: seconds from phase start until the drag lock
 TAUSCH_KNAPP_SEK = 6.5  # info window 2-4 s + drag until drop ~2 s + reserve
-# 2-star units in R2/R3 decide the round (full team with 0/1/>=2 two-star units: R2 55/40/25 % lost, 82/58/38 % on
-# another profile); merges by end of R3 -> final place 0: 3.28, 1: 2.85, 2: 2.63, 3+: 2.50. "staerker" in R2/R3 left
-# <= 2 elixir in 63-66 % of buys (30 % exactly 0). Afterwards a copy of an own 1-star unit lay in the shop in 24-30 % of
-# rounds and was no longer affordable.
-# Now: in R2/R3 keep a stronger 1-star unit (kauf_wahl "staerker", AUSGEBEN "bank") only if VEREIN_RESERVE elixir for a
-# merge remains; otherwise cycle (shop changes) or save for the next round.
-# Off on all profiles: with the star value rule the profile using this averaged 2.70 vs 2.17 without, bought 25x
-# 'staerker' vs 57x and had 7.4 instead of 8.3 stars at end of R3. These brakes work against the star value rule, which
-# acts via staerker/swap.
 VEREIN_RESERVE_PROFILE = Merkmal("verein_reserve_profile", "off")
 VEREIN_RESERVE = 3
 VEREIN_RESERVE_RUNDEN = (2, 3)
@@ -534,35 +513,97 @@ VEREIN_RESERVE_RUNDEN = (2, 3)
 # Off on all profiles for the same reason as above (works against the star value rule).
 STAERKER_ZEIT_PROFILE = Merkmal("staerker_zeit_profile", "off")
 STAERKER_ZEIT_SEK = 4.0
-# Value per star from 935 games (ridge: final place ~ star levels per unit on the board at end of R3-R5 + lives +
-# profile). One star on musketeer/princess gives -0.12 place, archer queen -0.09, spear goblin +0.02, goblin machine
-# +0.03, royal ghost +0.09. Goblin stars overall are worth only 30-40 % of others (R4 -0.033 vs -0.081). Trait synergy
-# (largest equal trait) had no effect (+0.005, SE 0.027). Goblin start with 2-3 goblins at end of R4 -> place 3.0 (n=16),
-# with 0-1 -> 2.17 (n=18). Table only with units whose direction agreed across profiles and both time halves
-# (correlation of halves 0.4). The old unit values (ki_modell) were within +-0.3 elixir and decided little. Noble (best
-# value per star) no longer gets the penalty.
-# On all profiles: after 10 games mean 2.20 (8/10 place 1-2, 2.31 before) vs 2.70 without.
 STERNWERT_PROFILE = Merkmal("sternwert_profile", "all")
-STERNWERT = {"Musketierin": 1.5, "Prinzessin": 1.5, "Bogenschuetzen-Koenigin": 1.0, "Super-Schweinereiter": 0.6,
-             "Drachenbaby": 0.6, "Bogenschuetzin": 0.6, "Walkuere": 0.4, "Hexe": 0.4,
-             "Koenigsgeist": -1.5, "Speerkobold": -1.0, "Koboldmaschine": -1.0, "Super-Mini-PEKKA": -0.6,
-             "Super-Dunkler-Prinz": -0.6, "Super-Megaritter": -0.4}
-# Value per star from LIVES LOST per fight round (3693 rounds, ridge, round dummies + profile). More stable than the final
-# place (correlation between periods 0.56 instead of 0.31-0.40). Lives per star: magic archer -0.34/-0.32, barbarian
-# -0.15/-0.24, skeleton king +0.12/+0.10, golden knight +0.08/+0.11, super mini P.E.K.K.A +0.19/+0.24. Conversion: 1 life
-# ~ 0.18 place, 1.5 elixir ~ 0.12 place.
-# A/B per game: even game number (self.spiele) WITH life value, odd without (a lucky streak makes before/after worthless).
-# A/B end: with life value n=10 place 2.70, without n=13 2.08 (permutation: A better p=0.97) -> off. Code stays.
+STERNWERT = {"Musketierin": 0.8, "Megaritter": 0.6, "Boss-Banditin": 0.6, "Bogenschuetzin": 0.5, "Bomber": 0.4,
+             "Ritter": 0.4, "Walkuere": 0.3, "Skelettkoenig": 0.3, "Bogenschuetzen-Koenigin": 0.3, "Riese": 0.2, "PEKKA": 0.2,
+             "Dunkler Prinz": -0.3, "Mini-PEKKA": -0.6, "Feuerwerkerin": -0.5, "Prinzessin": -0.4, "Speerkobold": -0.4}
+STERNWERT_TABELLEN = {
+    "Megaritter": 0.6, "Ritter": 0.6, "Musketierin": 0.6, "PEKKA": 0.5, "Boss-Banditin": 0.5, "Bogenschuetzin": 0.4,
+    "Hexe": 0.3, "Bomber": 0.2, "Barbar": 0.2, "Walkuere": 0.1, "Bogenschuetzen-Koenigin": 0.1, "Feuerwerkerin": -0.1,
+    "Skelettkoenig": -0.1, "Mini-PEKKA": -0.2, "Riese": -0.2, "Koboldmaschine": -0.2, "Kobold": -0.3,
+    "Blasrohrkobold": -0.3, "Banditin": -0.4, "Prinzessin": -0.4, "Speerkobold": -0.5, "Koenigsgeist": -0.5}
+ASS_AB_PROFILE = Merkmal("ass_ab_profile", "all")
+ASS_PAAR_FAKTOR = 0.0
+WEICH_MALUS = 1.5
+WEICH = {"Kobold", "Koenigsgeist", "Barbar", "Dunkler Prinz", "Walkuere", "PEKKA", "Mini-PEKKA", "Banditin",
+         "Koboldmaschine", "Goldener Ritter", "Skelettkoenig"}
+
+
+PAAR_GEWICHT = {("ranger", 2): (1.5, 0.5), ("ranger", 3): (2.5, 1.5), ("tank", 2): (0.0, 2.0), ("tank", 3): (0.0, 2.0),
+                ("clan", 2): (0.5, 0.0), ("adel", 2): (0.5, 0.5), ("kobold", 2): (-2.5, -1.0),
+                ("assassine", 2): (-2.5, -2.0), ("superstar", 2): (-2.0, -2.5), ("untot", 2): (-1.5, -1.5),
+                ("krieger", 2): (-0.5, -1.0)}
+
+
+def paar_gewicht(eig, n, runde) -> float:
+    return PAAR_GEWICHT.get((eig, n), (0.0, 0.0))[1 if runde >= 5 else 0] if _V178["alt181"] else 0.0
+
+
+def weich_malus(name, andere) -> float:
+    """Malus for a soft melee unit if another one already stands on the board (andere = names of the other board units)."""
+    if not _V178["alt181"] or name not in WEICH:
+        return 0.0
+    return WEICH_MALUS * min(2, sum(1 for n in andere if n in WEICH and n != name))
+
+
+_V178 = {"neu": False, "alt181": False, "los": []}
+_V186 = {"neu": False, "los": []}
+_V192 = {"drei": False}
+_V193 = {"fokus": False, "los": []}
+_V194 = {"planer": False}
+PLANER_FELD_MIN = 2.5
+TURBO = True
+
+
+def kopie_von_2(u, alle) -> bool:
+    """1-star copy of a unit we already own at exactly 2 stars (needed for the third star)."""
+    return u.sterne == 1 and bool(u.name) and max((v.sterne for v in alle if v is not u and v.name == u.name), default=0) == 2
+
+
+MOTOR_AB = 2          # from this round
+MOTOR_REST_SEK = 5.0  # stop selling this long before the drag lock
+MOTOR_MAX = 14        # sales per round
+
+
+def motor_erloes(u) -> int:
+    return (u.kosten or KOSTEN.get(u.name) or 2) * 2 ** (u.sterne - 1) - 1
+
+
+def motor_wert(u, alle) -> tuple:
+    """Motor wert."""
+    partner = any(v is not u and v.name == u.name for v in alle)
+    return (0 if u.sterne >= 2 and not partner else 2 if partner else 1, -motor_erloes(u))
+
+
+BANK_ZWEI = 2  # at most this many 2-star units without a partner stay on the bench
+REKRUT_WERT = {1: 4.0, 2: 7.5, 3: 8.0}
+
+
+def bank_keep() -> int:
+    """Units that may stay on the bench without being needed."""
+    return 5 if _V186["neu"] else BEHALTEN_MAX_BANK
+
+
+def bank_voll() -> int:
+    """From this many bench units nothing more is bought for the bench."""
+    return 5 if _V186["neu"] else 4
+
+
+TANK_KERN = frozenset({"Riese", "Ritter", "Megaritter", "Boss-Banditin"})
+TANK_AB = 2
+TANK_JAGD_KOSTEN = 4
+TANK_KERN_WERT, TANK_HILFE_WERT = 3.0, 1.5
 STERNWERT_LEBEN_PROFILE = Merkmal("sternwert_leben_profile", "off")
 STERNWERT_LEBEN_AB = Merkmal("sternwert_leben_ab", "experimental")
 STERNWERT_LEBEN = {"Magieschuetze": 0.8, "Barbar": 0.4, "Skelettkoenig": -0.5, "Goldener Ritter": -0.5,
-                   "Super-Mini-PEKKA": -0.3}
+                   "Mini-PEKKA": -0.3}
 KOBOLD_DECKEL = 2  # from this many goblin units on the board (from round 3) every further goblin buy costs ...
 KOBOLD_DECKEL_MALUS = 1.0  # ... this value (buy only; merges via arrow/3* are not affected)
 
 # Card level per account (info window "Level N", checked by hand on captures).
 # Merge mode: +2 % HP and +2 % damage per level (public card stats) -> combat power ~ 1.04^(level - 13).
 # Opponents are at 12-15. Level 1-2 units have ~60 % combat power.
+from engine.merge import mt_aufgabe  # noqa: E402
 from engine.merge.merkmale import LEVEL, LEVEL_STANDARD  # noqa: E402,F401  (per account: merge.unit_levels)
 
 # Modifier "decoys": princess/king decoys stand on the own board (info window: 0 elixir, 1500 HP, no attack, "if this
@@ -576,7 +617,7 @@ ATTRAPPE = re.compile(r"attr?[ao]pp|ttr[ao]pp|rappe|roppl|sinnc|nn[ce]n?[ao]tt|g
 
 def gebaeude(u) -> bool:
     """Modifier building on the own board (OCR 'Gzelt: Magieschiitze', 'Szelt: Koboldschatz')."""
-    return bool(u.name) and bool(re.search(r"zelt|schatz", u.name.lower()))
+    return bool(u.name) and bool(re.search(r"zelt|schatz|^tesla$", u.name.lower()))
 
 
 def item_typ(text: str) -> str | None:
@@ -715,7 +756,17 @@ class Einheit:
         return f"{self.name or '?'}{'*' * self.sterne}@{self.x},{self.y}{'B' if self.bank else ''}"
 
 
+BALKEN_MIN = 28
+
+
 class MTKI(MTBot):
+    def laden_eig(self, bild, i) -> str | None:
+        """Season 12: shop cards carry two trait symbols; the old reader looks between them. Known name -> table."""
+        nm = karte_name(bild, i)
+        if nm in NAME_EIG:
+            return NAME_EIG[nm]
+        return super().laden_eig(bild, i)
+
     def __init__(self, profil: str):
         super().__init__(profil)
         self.log_pfad = os.path.join(LOGDIR, f"mt_ki_{profil}.log")
@@ -754,7 +805,7 @@ class MTKI(MTBot):
     def log(self, text: str) -> None:
         if text.startswith("PLATZ ") and not text.startswith("PLATZ unbekannt"):
             m = re.match(r"PLATZ (\d)", text)
-            text = re.sub(r"\(.*?\)", f"({VERSION} {self.param_text()})", text, count=1)
+            text = re.sub(r"\(.*?\)", f"({VERSION}_{'planer' if _V194['planer'] else 'basis'} {self.param_text()})", text, count=1)
             super().log(text)
             if m and not self.platz_gemeldet:
                 self.platz_gemeldet = True
@@ -764,10 +815,8 @@ class MTKI(MTBot):
             return
         super().log(text)
 
-    # ------------------------------------------------------------ real trophies
     def erneut_knopf(self, bild) -> bool:
-        """After each game 'play again'. Only every 10th game goes to the lobby via O.K. to read the trophy count (progress,
-        place -> trophies calibration).
+        """After each game 'play again'. Only every 10th game goes to the lobby via O.K. to read the trophy count.
         """
         if getattr(self, "_seit_lobby", 0) >= 10:
             return False
@@ -807,7 +856,27 @@ class MTKI(MTBot):
             return None  # a single 0 does not exist in placement
         return int(text)
 
+    @staticmethod
+    def leben_balken(bild) -> int | None:
+        """Own lives from the length of the blue bar: 12 px per life minus 3, never more than 1 px off on 865 pictures."""
+        for k in range(4):
+            x1 = 135 * k
+            hsv = cv2.cvtColor(bild[5:40, x1 + 5:x1 + 130], cv2.COLOR_BGR2HSV)
+            if float(((hsv[..., 0] > 85) & (hsv[..., 0] < 105) & (hsv[..., 1] > 120)
+                      & (hsv[..., 2] > 150)).mean()) > 0.3:
+                z = bild[77:81, x1 + 2:x1 + 118].astype(int).mean(axis=0)
+                n = int(((z[:, 0] > 150) & (z[:, 1] > 110)).sum())
+                leben = round((n + 3) / 12)
+                return leben if 1 <= leben <= 10 and abs(n - (12 * leben - 3)) <= 2 else None
+        return None
+
     def leben_lesen(self, bild) -> int | None:
+        """Number and bar together. self._leben_sicher = both agree or only the bar could be read."""
+        zahl, balken = self._leben_zahl(bild), self.leben_balken(bild)
+        self._leben_sicher = balken is not None and zahl in (None, balken)
+        return balken if self._leben_sicher else zahl
+
+    def _leben_zahl(self, bild) -> int | None:
         """Own life points at the top of the turquoise player field (number on the right, y 64-86)."""
         self._leben_kachel = False
         try:
@@ -841,7 +910,7 @@ class MTKI(MTBot):
         return None
 
     def pokale_lesen(self, bild) -> int | None:
-        """Merge mode trophies in the lobby (star + number below the name, at x 222-296)."""
+        """Pokale lesen."""
         try:
             c = cv2.resize(bild[192:226, 222:296], None, fx=3, fy=3, interpolation=cv2.INTER_CUBIC)
             t = "".join(self.ocr().readtext(c, detail=0, allowlist="0123456789"))
@@ -858,15 +927,23 @@ class MTKI(MTBot):
         # Star particles of the lobby animation cover the number (read None or 316 instead of 2508). On None or a jump >
         # max(400, 60 per game) recapture up to 2x after 1.5 s.
         _grenze = max(400, 60 * getattr(self, "_seit_lobby", 0))
+        _erst = None
         for _versuch in range(2):
             if stand is not None and (vor is None or abs(stand - vor) <= _grenze):
                 break
             self.log(f"POKALE-OCR unsicher ({stand}, vorher {vor}) - neues Foto in 1,5 s (ki146)")
             time.sleep(1.5)
+            _erst = stand
             try:
                 stand = self.pokale_lesen(self.g.foto())
             except Exception:
                 stand = None
+        if stand is not None and vor is not None and abs(stand - vor) > _grenze and _erst is not None \
+                and abs(stand - _erst) <= 40 and stand >= 1000:
+            self.log(f"POKALE-OCR: zwei Fotos einig ({_erst}/{stand}), alter Wert {vor} war falsch")
+            vor = None
+            if abs(stand - (getattr(self, "_pokale_start", None) or stand)) > 400:
+                self._pokale_start = None
         if stand is not None and vor is not None and abs(stand - vor) > _grenze:
             self.log(f"POKALE-OCR verworfen: {stand} (vorher {vor}) (ki146)")
             stand = None
@@ -876,7 +953,6 @@ class MTKI(MTBot):
         self.log(f"POKALE stand={stand} seit letztem Lesen ({getattr(self, '_seit_lobby', 0)} Spiele)="
                  f"{diff if diff is not None else '?'} "
                  f"seit Botstart={stand - self._pokale_start if stand is not None else '?'}")
-        # calibrate place -> real trophies if exactly 1 game ran since the last reading
         if getattr(self, "_seit_lobby", 0) == 1 and diff is not None and abs(diff) <= 45                 and getattr(self, "_letzter_platz", None):
             self.ki.eichen(self._letzter_platz, diff)
         self._seit_lobby = 0
@@ -885,9 +961,7 @@ class MTKI(MTBot):
             self.ki.pokale_merken(str(self.profil), stand)
 
     def phase(self, bild) -> str:
-        """Read the modifier. At the start of round 1 the game shows a blue window for ~3 s (symbol, title y 392-425, text), e.g.
-        "Sternevorteil". Blue share in the window 0.61-0.81, in 127 other frames <= 0.24.
-        First only recognise and log, then act per mode (e.g. ascension: right bench slot at end of round 3).
+        """Read the modifier. At the start of round 1 the game shows a blue window for ~3 s (symbol, title y 392-425, text), e.g. "Sternevorteil".
         """
         ph = super().phase(bild)
         if ph in ("unbekannt", "platzierung") and time.time() - getattr(self, "_modus_t", 0.0) > 2.5:
@@ -991,6 +1065,7 @@ class MTKI(MTBot):
         self._ordnen_fehl = set()  # (name, target tile) of an ineffective rearrangement; do not retry every round
         self._team_bek = None  # otherwise the team of the last game (e.g. 7/7) still counted in round 1
         self._limit_off = None  # slots in round 1 minus 1
+        self._plan = None  # target board (PLAENE)
         self._glueck = False  # good-luck message in round 1 still pending
         self._glueck_vers = 0  # attempts during the fight
         self._chat_verdacht = 0.0  # time of a failed good-luck message (chat field may be open)
@@ -999,6 +1074,14 @@ class MTKI(MTBot):
         self.modell = self.ki.laden()
         self.param = self.ki.waehle(self.modell)
         self.param = self.ausnutzen(self.param, self.modell)
+        _V178["neu"] = str(self.profil) in ASS_AB_PROFILE
+        _V186["neu"] = str(self.profil) in ASS_AB_PROFILE
+        _V192["drei"] = _V186["neu"]
+        _V193["fokus"] = False
+        _V194["planer"] = _V186["neu"]
+        if _V194["planer"]:
+            mt_planer.einrichten(KOSTEN, NAME_EIG, ZWEIT_EIG, FERN, STERNWERT, mt_planer.stufen(LEVEL.get(str(self.profil))))
+        self.log(f"KI194 Variante {'planer (bester Kauf fuer die aktuelle Lage)' if _V194['planer'] else 'basis'}")
         self.param = self.aussortieren(self.param, self.modell)
         if not versuch(self.profil):
             for p in NUR_TEST:
@@ -1073,14 +1156,31 @@ class MTKI(MTBot):
         """Detection only (without knowledge), e.g. for the check after a sale."""
         roi = bild[380:770, 95:445].astype(int)
         b, g, r = roi[..., 0], roi[..., 1], roi[..., 2]
-        m = ((b > 200) & (g > 130) & (g < 185) & (r < 60)).astype(np.uint8)
+        # Bars of units with very much health (3-star giant) consist almost only of tick marks = darker blue (178, 121, 1).
+        # They were never seen: giant on the bench, bench "4 of 5", 20 buys without effect in the last duel.
+        # 1808 placement images: 11 more units (9x 3-star giant), no false alarm, none lost.
+        m = (((b > 200) & (g > 130) & (g < 185) & (r < 60))
+             | ((abs(b - 178) <= 6) & (abs(g - 121) <= 5) & (r <= 8))).astype(np.uint8)
+        roh = m
         m = cv2.dilate(m, np.ones((3, 7), np.uint8))
-        n, _, st, cen = cv2.connectedComponentsWithStats(m)
+        n, lab, st, cen = cv2.connectedComponentsWithStats(m)
         aus = []
         for i in range(1, n):
             x, y, w, h, a = (int(v) for v in st[i])
             cx = int(cen[i][0]) + 95
-            if w < 18 or h > 12 or cx >= 410:
+            if w >= BALKEN_MIN and h > 12:
+                teil = (roh[y:y + h, x:x + w] & (lab[y:y + h, x:x + w] == i)).sum(axis=1)
+                z = [k for k in range(h) if teil[k] >= 22]
+                if not z or z[-1] - z[0] > 9:
+                    continue
+                sp = np.flatnonzero(roh[y + z[0]:y + z[-1] + 1, x:x + w].sum(axis=0) * 2 > len(z))
+                if len(sp) < 22 or sp[-1] - sp[0] > 50:
+                    continue
+                x, w = x + int(sp[0]) - 3, int(sp[-1] - sp[0]) + 7
+                y, h = y + z[0] - 1, z[-1] - z[0] + 3
+                cen[i] = (x + w / 2, y + h / 2)
+                cx = int(cen[i][0]) + 95
+            if w < BALKEN_MIN or h > 12 or cx >= 410:
                 continue
             cy = int(cen[i][1]) + 380
             u = Einheit(cx, cy + 30, x + 95, y + 380, cy + 30 > BANK_Y, 1)
@@ -1145,9 +1245,18 @@ class MTKI(MTBot):
         """Open the unit info window, read name (OCR), trait and stars, close."""
         px, py = u.punkt()
         self.g.tippe(px, py)
-        time.sleep(0.45)
-        bild = self.g.foto()
         v = self.v.get("knopf_verkaufen")
+        # look until the window stands still instead of a fixed pause
+        t0, wo = time.time(), None
+        while True:
+            time.sleep(0.05 if self.g.schnell else 0.45)
+            bild = self.g.foto()
+            if v is None or not self.g.schnell:
+                break
+            _, w, _, ort = cv2.minMaxLoc(cv2.matchTemplate(bild, v, cv2.TM_CCOEFF_NORMED))
+            if w >= 0.8 and wo == ort or time.time() - t0 > 0.8:
+                break
+            wo = ort if w >= 0.8 else None
         if v is None or float(cv2.matchTemplate(bild, v, cv2.TM_CCOEFF_NORMED).max()) < 0.8:
             self.g.tippe(*INFO_ZU); time.sleep(0.3)
             return False
@@ -1155,12 +1264,16 @@ class MTKI(MTBot):
         txt = " ".join(self.ocr().readtext(c, detail=0))
         name = name_finden(txt)
         eig = self.eig_aus(bild[172:197, 373:398])
-        if ATTRAPPE.search(txt.lower()):
+        if re.search(r"tes[l1i]a", txt.lower()):
+            name, eig = "Tesla", None  # mode "you are mine" copies enemy buildings; was read as "Riese" and sold 5x in vain
+        elif ATTRAPPE.search(txt.lower()):
             name, eig = "Attrappe", None  # modifier: 0 elixir, does not attack, not part of the team
+        elif name in NAME_EIG:
+            eig = NAME_EIG[name]  # season 12: two symbols in the window, the name is the reliable source
         elif eig is None and (name in BOSSE or "super-" in txt.lower()):
             eig = "boss"  # boss symbol not recognised; every "Super-" unit is a boss (including future new ones)
         st = self.sterne(bild)
-        self.g.tippe(*INFO_ZU); time.sleep(0.3)
+        self.g.tippe(*INFO_ZU); time.sleep(0.12 if self.g.schnell else 0.3)
         u.name, u.eig = name or (txt.strip()[:24] or None), eig
         u.kosten = KOSTEN.get(name) if name else None
         if eig == "boss" and not u.kosten:
@@ -1310,7 +1423,7 @@ class MTKI(MTBot):
             if ohne:
                 if self.param.get("plan") == "nutzer" and e != "boss":
                     # The tree pairs very well with P.E.K.K.A -> P.E.K.K.A first, then the other bosses
-                    return sorted(ohne, key=lambda u: -(self.staerke(u) + (6.0 if u.name == "Super-PEKKA" else 0)
+                    return sorted(ohne, key=lambda u: -(self.staerke(u) + (6.0 if u.name == "PEKKA" else 0)
                                                          + (3.0 if u.eig == "boss" or u.name in BOSSE else 0)))
                 return sorted(ohne, key=lambda u: -(self.staerke(u) + (2.0 if stufe else 0)))
         if typ == "fern":
@@ -1348,7 +1461,7 @@ class MTKI(MTBot):
         if (u.eig == "boss" or (u.name in BOSSE)) and str(self.profil) not in STERNE_PLAN_PROFILE:
             w += self.param.get("boss_bonus", 2.5)
         if u.eig and u.eig == getattr(self, "_haupt", None):
-            w += self.param.get("haupt_bonus", 0.0)
+            w += self.haupt_bonus()
         # A spear goblin was bought as an early trait pair for the dart goblin and swapped 2 s later for a baby dragon bought as
         # "staerker" (4.7 vs 0.2); the pair on the board got neither the early bonus nor protection from the penalty. Now a board
         # pair in R1-R2 is treated the same as when buying
@@ -1358,13 +1471,17 @@ class MTKI(MTBot):
             fe = feld if feld is not None else (getattr(self, "_feld_jetzt", None) or [])
             paar_frueh = any(not v.bank and v.eig == u.eig and abs(v.x - u.x) + abs(v.y - u.y) > 10 for v in fe)
             if paar_frueh:  # + haupt_bonus: a single baby dragon (forest = main, bonus up to 3.0) does not beat an R1 pair
-                w += FRUEH_EIG_BONUS + self.param.get("haupt_bonus", 0.0)
+                w += FRUEH_EIG_BONUS + self.haupt_bonus()
         sw = str(self.profil) in STERNWERT_PROFILE
+        pb = plan_bonus(getattr(self, "_plan", None), u.name, u.sterne)
+        w += pb
         if self.param.get("plan") == "nutzer" and u.eig in STUFEN and u.eig not in NUTZER_EIG and not paar_frueh \
-                and not (sw and u.eig == "adel"):
+                and not (sw and u.eig == "adel") and not pb:
             w -= NUTZER_MALUS
         if sw and u.name:
             w += self.sternwert(u.name) * max(1, u.sterne)  # including the life value
+        fj = feld if feld is not None else (getattr(self, "_feld_jetzt", None) or [])
+        w -= weich_malus(u.name, [v.name for v in fj if not v.bank and v is not u])
         return w
 
     def haupt_ki(self, einheiten: list[Einheit]) -> str:
@@ -1372,12 +1489,24 @@ class MTKI(MTBot):
         never the main trait.
         """
         if self.param.get("plan") == "nutzer":  # only clan or forest, tie -> forest (tree + P.E.K.K.A)
+            if getattr(self, "_plan", None) in NUTZER_EIG:
+                return self._plan
             return max(NUTZER_EIG, key=lambda e: 2 * sum(1 for u in einheiten if u.eig == e) + (1 if e == "wald" else 0))
         zahl = {}
         for u in einheiten:
             if u.eig:
                 zahl[u.eig] = zahl.get(u.eig, 0) + 1
         return max((e for e in self.EIG_WERT if e != "boss"), key=lambda e: 2 * zahl.get(e, 0) + self.EIG_WERT[e])
+
+    def stufen_bonus(self, n: int) -> float:
+        """Value of a trait level reached with the n-th unit."""
+        if str(self.profil) in PAARE_PROFILE:
+            return PAAR_BONUS if n <= 2 else VIERER_BONUS
+        return self.param.get("eig_bonus", 1.5)
+
+    def haupt_bonus(self) -> float:
+        b = self.param.get("haupt_bonus", 0.0)
+        return min(b, HAUPT_MAX) if str(self.profil) in PAARE_PROFILE else b
 
     def sternwert(self, name) -> float:
         """Value per star (final place) + life value per star (only STERNWERT_LEBEN_PROFILE)."""
@@ -1389,6 +1518,9 @@ class MTKI(MTBot):
 
     def karten_staerke(self, name, kosten, eig, feld: list[Einheit]) -> float:
         w = float(kosten) * self.lv_faktor(name) + self.ki.einheit_wert(self.modell, name)
+        w -= weich_malus(name, [u.name for u in feld])
+        pb = plan_bonus(getattr(self, "_plan", None), name)
+        w += pb
         if str(self.profil) in FRUEH_PROFILE and 1 <= getattr(self, "runde_nr", 0) <= FRUEH_RUNDEN:
             w += self.ki.einheit_frueh(self.modell, name)
         if str(self.profil) in STERNWERT_PROFILE and name:  # value per star from 935 games
@@ -1399,19 +1531,25 @@ class MTKI(MTBot):
                 bosse = {u.name for u in feld if u.eig == "boss" or u.name in BOSSE}
                 if name and name in bosse:
                     w -= self.param.get("boss_bonus", 2.5)  # same boss brings no new boss level
+            if _V178["alt181"]:
+                asse = {u.name for u in feld if u.name in BOSSE}
+                if name and name not in asse and len(asse) + 1 in STUFEN_ZWEIT:
+                    w += ASS_PAAR_FAKTOR * self.stufen_bonus(len(asse) + 1)
         elif eig in STUFEN:
             n = sum(1 for u in feld if u.eig == eig)
+            if not (name and any(u.name == name for u in feld)):
+                w += paar_gewicht(eig, n + 1, getattr(self, "runde_nr", 0))
             if n + 1 in STUFEN[eig]:
-                w += self.param.get("eig_bonus", 1.5)
+                w += self.stufen_bonus(n + 1)
             frueh_eig = (str(self.profil) in FRUEH_EIG_PROFILE and 1 <= getattr(self, "runde_nr", 0) <= FRUEH_EIG_RUNDEN
                          and n + 1 == 2 and eig != "untot")
             if frueh_eig:
                 w += FRUEH_EIG_BONUS
             if eig == getattr(self, "_haupt", None):
-                w += self.param.get("haupt_bonus", 0.0)
+                w += self.haupt_bonus()
             sw = str(self.profil) in STERNWERT_PROFILE
             if self.param.get("plan") == "nutzer" and eig not in NUTZER_EIG and not frueh_eig \
-                    and not (sw and eig == "adel"):
+                    and not (sw and eig == "adel") and not pb:
                 w -= NUTZER_MALUS
             if sw and eig == "kobold" and getattr(self, "runde_nr", 0) >= 3 and n >= KOBOLD_DECKEL \
                     and not (name and any(u.name == name for u in feld)):
@@ -1421,7 +1559,17 @@ class MTKI(MTBot):
                 anz = len(namen) + sum(1 for u in feld if u.eig == eig and not u.name)
                 if (not name or name not in namen) and anz + 1 in STUFEN[eig]:
                     w += GESCHENK_BONUS + (NUTZER_MALUS if self.param.get("plan") == "nutzer" and eig not in NUTZER_EIG
-                                           and not frueh_eig and not (sw and eig == "adel") else 0)
+                                           and not frueh_eig and not (sw and eig == "adel") and not pb else 0)
+        z2 = ZWEIT_EIG.get(name or "")
+        if z2 and str(self.profil) in ZWEIT_EIG_PROFILE:
+            # season 12: the second trait activates its own level (different names count, like factions)
+            namen2 = {u.name for u in feld if u.name and ZWEIT_EIG.get(u.name) == z2}
+            if name not in namen2:
+                w += paar_gewicht(z2, len(namen2) + 1, getattr(self, "runde_nr", 0))
+            if name not in namen2 and len(namen2) + 1 in STUFEN_ZWEIT:
+                w += self.stufen_bonus(len(namen2) + 1)
+                if z2 == "tank" and len(namen2) == 3:
+                    w += 1.0  # 4 tanks = +100 % HP for the tanks (2 = +50 %)
         return w
 
     # ------------------------------------------------------------ Aktionen
@@ -1492,8 +1640,6 @@ class MTKI(MTBot):
     def kaufen(self, bild, i) -> tuple[bool, np.ndarray]:
         vorher = [self.karte(bild, j) for j in range(3)]
         self.g.tippe(LADEN_X[i], LADEN_Y)
-        # Under load (4 bots on one instance) up to 46 % of buys "without effect", place 2.8 -> 3.7. The shop often changed only
-        # after > 0.4 s -> look up to 4x; without load the first look is still enough
         for n in range(4):
             time.sleep(0.4 if n == 0 else 0.35)
             nach = self.g.foto()
@@ -1585,21 +1731,38 @@ class MTKI(MTBot):
         for u in einheiten:
             if u.eig in STUFEN and not gebaeude(u):
                 namen.setdefault(u.eig, set()).add(u.name or id(u))
-        return sum(sum(1 for st in STUFEN[e] if len(n) >= st) for e, n in namen.items())
+            if ZWEIT_EIG.get(u.name or "") and not gebaeude(u):
+                namen.setdefault("2:" + ZWEIT_EIG[u.name], set()).add(u.name)
+        return sum(sum(1 for st in STUFEN.get(e, STUFEN_ZWEIT) if len(n) >= st) for e, n in namen.items())
+
+    def eig_extra(self, einheiten) -> float:
+        """Sum of the pair weights (PAAR_GEWICHT) active on a board."""
+        namen = {}
+        for u in einheiten:
+            if u.name and not gebaeude(u):
+                for e in (NAME_EIG.get(u.name), ZWEIT_EIG.get(u.name)):
+                    if e:
+                        namen.setdefault(e, set()).add(u.name)
+        rn = getattr(self, "runde_nr", 0)
+        return sum(paar_gewicht(e, k, rn) for e, s in namen.items() for k in range(2, len(s) + 1))
 
     def eig_delta(self, feld, raus, rein) -> float:
         """Value of the trait levels the swap out -> in gains (+) or loses (-)."""
         if str(self.profil) not in EIG_SCHUTZ_PROFILE:
             return 0.0
         vorher = self.eig_stufen(feld)
-        nachher = self.eig_stufen([u for u in feld if u is not raus] + [rein])
-        return (nachher - vorher) * (EIG_STUFE_WERT + (1.0 if self.geschenk_aktiv() else 0.0))
+        neu = [u for u in feld if u is not raus] + [rein]
+        nachher = self.eig_stufen(neu)
+        return ((nachher - vorher) * (EIG_STUFE_WERT + (1.0 if self.geschenk_aktiv() else 0.0))
+                + self.eig_extra(neu) - self.eig_extra(feld))
 
     def tausch_wahl(self, bank, feld):
         """(bench unit, board unit or None, star swap?, trait value) for the swap with a full team."""
         # A 2-star monk must never be swapped for a 1-star one, and the same troop twice on the board is quite bad. A bench unit
         # whose troop already stands on the board only goes to the board as a star upgrade of exactly that copy; a duplicate
         # board unit is the first to make room.
+        if _V194["planer"]:
+            return self._planer_tausch(bank, feld)
         kopien = lambda u: [v for v in feld if u.name and v is not u and v.name == u.name]
         for u in sorted(bank, key=lambda u: -u.sterne):
             kop = kopien(u)
@@ -1608,9 +1771,21 @@ class MTKI(MTBot):
         bank = [u for u in bank if not kopien(u)]
         if not bank:
             return None, None, False, 0.0
+        tanks = {u.name for u in feld if u.name in TANK_KERN} if _V178["neu"] else set()
+        if _V178["neu"]:  # missing tank to the board; only the 4th one may displace a 2-star unit
+            bt = [u for u in bank if u.name in TANK_KERN]
+            if bt and len(tanks) < 4:
+                b = max(bt, key=lambda u: (u.sterne, self.staerke(u)))
+                grenze = max(b.sterne, 2 if len(tanks) == 3 else 1)
+                opfer = [u for u in feld if not gebaeude(u) and u.name not in TANK_KERN and u.sterne <= grenze]
+                if opfer:
+                    f = min(opfer, key=lambda u: self.staerke(u))
+                    return b, f, True, self.eig_delta(feld, f, b)
         b = max(bank, key=lambda u: self.staerke(u))
         # never swap modifier buildings (tent, goblin treasure) off the board
         kand = [u for u in feld if not gebaeude(u)] or feld
+        if len(tanks) >= 3:  # keep the tank level
+            kand = [u for u in kand if u.name not in TANK_KERN] or kand
         doppelt = [u for u in kand if any(v.sterne >= u.sterne for v in kopien(u)) and u.sterne <= b.sterne]
         if doppelt:
             f = min(doppelt, key=lambda u: (u.sterne, self.staerke(u)))
@@ -1714,9 +1889,21 @@ class MTKI(MTBot):
             rest = kop
         # A spend buy went to the bench (3->4) and bench air sold it at once, twice (7 -> 4 elixir). From the keep limit only
         # copies of own troops go to the bench.
-        if str(self.profil) in BEHALTEN_PROFILE and n_bank >= BEHALTEN_MAX_BANK and not nur_nuetzlich:
+        if str(self.profil) in BEHALTEN_PROFILE and n_bank >= bank_keep() and not nur_nuetzlich:
             rest = [i for i in rest if namen[i] and besitz.get(namen[i], 0) >= 1]
         return aus(max(rest, key=wert), "bank") if rest else None
+
+    def umwaelzen_wahl(self, bild, rn, el, kosten, n_bank, frei, rest):
+        """Nothing useful in the shop but elixir left: cheapest card, sold again at once (net 1 elixir, new shop)."""
+        if (str(self.profil) not in UMWAELZEN_PROFILE or rn < UMWAELZEN_AB or frei > 0 or n_bank >= 5 or rest < 5):
+            return None
+        kauf = [i for i in range(3) if kosten[i] and kosten[i] <= el and el - 1 >= UMWAELZEN_REST]
+        if not kauf:
+            return None
+        i = min(kauf, key=lambda i: kosten[i])
+        nm = karte_name(bild, i)
+        nm = boss_name(bild, i) if nm == "Boss" else nm
+        return i, "umwaelzen", nm, self.laden_eig(bild, i) or NAME_EIG.get(nm), kosten[i]
 
     @staticmethod
     def bank_sterne(bild) -> int:
@@ -1731,6 +1918,73 @@ class MTKI(MTBot):
             gold = ((r[..., 0] >= 18) & (r[..., 0] <= 32) & (r[..., 1] > 120) & (r[..., 2] > 225)).sum()
             n += int(rosa >= 10 or gold >= 8)
         return n
+
+    def aufgabe_holen(self, bild, rn: int, z: dict) -> bool:
+        """Claim waiting ruler quest rewards (up to 3 tiers in a row). True if something was tapped."""
+        if str(self.profil) not in AUFGABE_PROFILE or z.get("aufgabe", 0) >= AUFGABE_MAX:
+            return False
+        offen = mt_aufgabe.fenster(bild)
+        if not offen and not mt_aufgabe.bereit(bild):
+            return False
+        z["aufgabe"] = z.get("aufgabe", 0) + 1
+        t0 = time.time()
+        if not offen:
+            pk = mt_aufgabe.punkt(bild, getattr(self, "_aufg_fehl", 0))
+            self.g.wische(*pk, *pk, 100)
+        alt = None
+        for _ in range(3):
+            b = None
+            for warte in range(26):  # opening animation ~0.6 s
+                time.sleep(0.08)
+                b = self.g.foto()
+                if mt_aufgabe.fenster(b):
+                    break
+                if alt is None and not offen and warte in (9, 17) and mt_aufgabe.bereit(b):  # no reaction: next point at once
+                    self._aufg_fehl = getattr(self, "_aufg_fehl", 0) + 1
+                    pk = mt_aufgabe.punkt(b, self._aufg_fehl)
+                    self.g.wische(*pk, *pk, 100)
+            else:
+                if alt is None:
+                    self.log(f"AUFGABE R{rn}: Fenster geht nicht auf ({time.time() - t0:.1f}s)")
+                    self.speichern(b, f"aufgabe_zu_r{rn}")
+                    # a single miss is usually the round change; another point only after two in a row
+                    self._aufg_serie = getattr(self, "_aufg_serie", 0) + 1
+                    if self._aufg_serie >= 2:
+                        self._aufg_fehl = getattr(self, "_aufg_fehl", 0) + 1
+                break
+            if alt is None and not offen:
+                if getattr(self, "_aufg_serie", 0) >= 2:
+                    self.log(f"AUFGABE-PUNKT {pk} oeffnet das Fenster")
+                self._aufg_serie = 0
+            time.sleep(0.3)  # flash over the pictures
+            b = self.g.foto()
+            if not mt_aufgabe.fenster(b):
+                break
+            texte = mt_aufgabe.texte(b, self.ocr())
+            if texte == alt:  # choice had no effect yet
+                break
+            alt = texte
+            eigene = [{"name": i.get("name"), "sterne": i.get("sterne"), "kosten": i.get("kosten"), "bank": k[2]}
+                      for k, i in self.wissen.items() if i.get("name") != "Attrappe"]
+            w = [mt_aufgabe.wert(t, rn, eigene, name_finden, KOSTEN) for t in texte]
+            if _V186["neu"]:
+                w = [(REKRUT_WERT[mt_aufgabe.rekrut_stufe(t)], f"{a} Stufe {mt_aufgabe.rekrut_stufe(t)}") if mt_aufgabe.art(t)[0] == "neue_truppe" else (x, a)
+                     for (x, a), t in zip(w, texte)]
+            i = 0 if w[0][0] >= w[1][0] else 1
+            self.speichern(b, f"aufgabe_r{rn}")
+            for versuch_nr in range(3):
+                self.g.wische(*mt_aufgabe.WAHL[i], *mt_aufgabe.WAHL[i], 90)
+                time.sleep(0.45)
+                b = self.g.foto()
+                if not mt_aufgabe.fenster(b) or mt_aufgabe.texte(b, self.ocr()) != texte:
+                    break
+            self.log(f"AUFGABE R{rn}: {w[i][1]} ({w[i][0]:.1f}) statt {w[1 - i][1]} ({w[1 - i][0]:.1f}) "
+                     f"in {time.time() - t0:.1f}s | {texte[0][:60]!r} / {texte[1][:60]!r}")
+            self._runde_akt.append(("aufgabe", w[i][1], w[1 - i][1]))
+            if not mt_aufgabe.fenster(b) and not mt_aufgabe.bereit(b):
+                break
+        self._vorbild = None
+        return True
 
     def kampf_kauf(self, bild) -> None:
         """Spend elixir during the fight. Buys land on the bench, merges happen at once. No einheiten() reading during the fight
@@ -1759,7 +2013,11 @@ class MTKI(MTBot):
             if ok or self._glueck_vers >= 2:
                 self._glueck = True
             return
-        if not kk.get("gegner") and 1 <= getattr(self, "runde_nr", 0) <= 3 and time.time() - kk.get("start", 0) >= 4:
+        if time.time() - kk.get("start", 0) >= 2 and time.time() - kk.get("aufg_t", 0) >= 3:
+            kk["aufg_t"] = time.time()
+            if self.aufgabe_holen(bild, getattr(self, "runde_nr", 0), kk):
+                return
+        if not kk.get("gegner") and getattr(self, "runde_nr", 0) >= 1 and time.time() - kk.get("start", 0) >= (4 if self.runde_nr <= 3 else 2):
             # record the enemy board (recording only)
             kk["gegner"] = 1
             self.speichern(bild, f"kampf_r{self.runde_nr}")
@@ -1811,7 +2069,9 @@ class MTKI(MTBot):
             self.erwarte(BANK[min(kk["bank"], 4)][0], 760, True, {"name": nm, "kosten": k, "eig": eig, "sterne": 1, "t": time.time()})
 
     def geschenk_aktiv(self) -> bool:
-        return str(self.profil) in GESCHENK_PROFILE and "Eigenschaftsgeschenk" in getattr(self, "_modi", [])
+        # season 12: trait training also pays elixir per trait level -> same buy bonus, on all profiles
+        m = getattr(self, "_modi", [])
+        return "Eigenschaftstraining" in m or (str(self.profil) in GESCHENK_PROFILE and "Eigenschaftsgeschenk" in m)
 
     def gift_aktiv(self) -> bool:
         return str(self.profil) in GIFT_PROFILE and "Giftzone" in getattr(self, "_modi", [])
@@ -1859,9 +2119,7 @@ class MTKI(MTBot):
         return best
 
     def gift_lesen(self, bild, einheiten) -> set:
-        """Remember poison tiles. An empty tile is poisonous from share 0.15. With a unit on it 0.04 is enough if a neighbouring
-        tile is already poisonous (poison grows from the edge inwards).
-        """
+        """Remember poison tiles."""
         if not self.gift_aktiv():
             return set()
         try:
@@ -1955,13 +2213,14 @@ class MTKI(MTBot):
                     if ziel and (u.name, ziel) not in getattr(self, "_ordnen_fehl", set()):
                         self.log(f"GIFT-FLUCHT {u} steht auf Gift {w} -> {ziel}")
                         return u, ziel
-        if str(self.profil) in TRUHE_VOR_PROFILE and "Koboldschatz" in getattr(self, "_modi", []):
+        if (str(self.profil) in TRUHE_VOR_PROFILE and "Koboldschatz" in getattr(self, "_modi", [])) \
+                or "Eigenschaftenattrappe" in getattr(self, "_modi", []):
             # drag the own goblin treasure chest from the back half into the front row (middle first)
             for t in getattr(self, "_attrappen_jetzt", []):
                 if t.y > 630:
                     ziel = self.freies_feld(bild, False, feld, True)
                     if ziel and ziel[1] == 568:
-                        self.log(f"TRUHE-VOR (ki147) Koboldschatz-Truhe {t} -> {ziel}")
+                        self.log(f"ATTRAPPE/TRUHE-VOR {t} -> {ziel}")
                         return t, ziel
         if str(self.profil) in FLUSS_VOR_PROFILE and "Fluss" in getattr(self, "_modi", []):
             # strongest melee unit not yet on a river tile -> next free river tile
@@ -2052,6 +2311,8 @@ class MTKI(MTBot):
             if rn <= 1 and z.get("r1_fotos", 0) < 3 and time.time() - start > 1.5 * z.get("r1_fotos", 0):
                 z["r1_fotos"] = z.get("r1_fotos", 0) + 1
                 self.speichern(bild, f"r1_start{z['r1_fotos']}")
+            if mt_aufgabe.fenster(bild) and self.aufgabe_holen(bild, rn, z):
+                continue
             if self.info_schliessen(bild):
                 still["info_zu"] = still.get("info_zu", 0) + 1
                 continue
@@ -2060,8 +2321,7 @@ class MTKI(MTBot):
                 # an attempt only counts once the player bar is visible (the VS overlay dims it)
                 if getattr(self, "_leben_kachel", True):
                     self._leben_vers = getattr(self, "_leben_vers", 0) + 1
-                # trust a "1" from the stroke fallback only if lives were already low (R3 read 1, R4 6)
-                if self._leben == 1 and getattr(self, "_leben_alt", 10) > 5:
+                if self._leben == 1 and getattr(self, "_leben_alt", 10) > 5 and not getattr(self, "_leben_sicher", False):
                     self._leben = None
                 if self._leben is not None:
                     self._leben_alt = self._leben
@@ -2097,6 +2357,12 @@ class MTKI(MTBot):
             if el is None and not any(eigs):
                 still["laden_leer"] = still.get("laden_leer", 0) + 1
                 leer += 1
+                zv = self.v.get("knopf_zurueck")  # spectator view of an opponent: no shop there, leave it at once
+                if zv is not None and float(cv2.matchTemplate(bild[840:930], zv, cv2.TM_CCOEFF_NORMED).max()) > 0.85:
+                    self.log(f"ZUSCHAUER-ANSICHT R{rn}: zurueck zum eigenen Feld")
+                    self.g.tippe(270, 884)
+                    time.sleep(0.5)
+                    continue
                 # after a failed good-luck message close on the 2nd and 4th empty capture already (otherwise only on the 8th)
                 chat = getattr(self, "_chat_verdacht", 0.0) and time.time() - self._chat_verdacht < 90
                 if leer in (8, 20) or (chat and leer in (2, 4)):
@@ -2106,6 +2372,8 @@ class MTKI(MTBot):
                 time.sleep(0.4)
                 continue
             self._chat_verdacht = 0.0  # shop readable -> no chat field in the way
+            if time.time() - start < 24 and self.aufgabe_holen(bild, rn, z):
+                continue  # rewards first: elixir and units count for the purchases of this round
             # --- 0) orbs (question marks) always first: elixir, equipment, team+1, 3-star troop
             def fehl(p):
                 return sum(abs(p[0] - q[0]) < 25 and abs(p[1] - q[1]) < 25 for q in self.orb_sperre)
@@ -2147,6 +2415,12 @@ class MTKI(MTBot):
             feld = [u for u in units if not u.bank]
             self._feld_jetzt = feld  # pair protection in staerke()
             bank = [u for u in units if u.bank]
+            if str(self.profil) in PLAN_PROFILE:
+                pl = "tank" if _V178["neu"] else plan_waehlen(getattr(self, "_plan", None), feld + bank)
+                if pl != getattr(self, "_plan", None):
+                    self.log(f"KI171 PLAN R{rn}: {getattr(self, '_plan', None)} -> {pl} "
+                             f"{ {k: round(plan_punkte(k, feld + bank), 1) for k in PLAENE} }")
+                    self._plan = pl
             team = self.team(bild)
             if team and team[0] == 0 and len(feld) > 0:
                 team = (len(feld), team[1])  # read (0, 5) with 4 units on the board
@@ -2170,6 +2444,9 @@ class MTKI(MTBot):
             else:
                 team = (len(feld), max(len(feld), min(rn, 5) + off))  # round 1 = 3 slots (was rn + 1)
             self._team_bek = team_bek
+            anzeige_voll = team[0] >= team[1]
+            if team[0] >= team[1] > len(feld) and time.time() - z.get("platz_frei", 0.0) < 3:
+                team = (len(feld), team[1])
             frei = team[1] - team[0]
             self._deckel = (deckel, time.time())
             if el is not None:
@@ -2224,7 +2501,8 @@ class MTKI(MTBot):
                 bezahlbar = bool(elix) and any(k and k <= elix for k in kosten)
                 kand = [u for u in bank if u.name not in feldn] or ([] if bezahlbar else bank)
                 b = max(kand or bank, key=lambda u: self.staerke(u))
-                ziel = self.freies_feld(bild, b.name in FERN, feld) if kand else None
+                ziel = (self.freies_feld(bild, b.name in FERN, feld, reihen=ORDNEN_FERN if b.name in FERN else ORDNEN_NAH)
+                        if kand else None)
                 if ziel:
                     px, py = b.punkt()
                     self._zug(px, b.y + 12, ziel[0], ziel[1], 350)
@@ -2240,12 +2518,19 @@ class MTKI(MTBot):
                     else:
                         self._feld_fehl.add(ziel)
                         z["setz_fehl"] += 1
+                        if anzeige_voll:
+                            z["voll_bei"] = min(len(feld), z.get("voll_bei", 99))
                         if z["setz_fehl"] >= 2:
                             team_bek = (team[1], team[1])  # team is apparently full
                     self.log(f"SETZE {b} -> {ziel} team={team}: {'OK' if ok else 'ohne Wirkung'} (Zug {self._zug_t:.1f}s)")
                     self._runde_akt.append(("setze", b.name, ok))
                     continue
 
+            if TURBO and _V194["planer"] \
+                    and not (rn == 3 and "Aufstieg" in getattr(self, "_modi", [])):
+                if mt_turbo.lauf(self, z, rn, start, team):
+                    deckel = 30
+                    continue
             # --- 4) Buy (before equipment and swap; team full: first know which board unit is the weakest)
             ziel_offen = z.get("ziel") and time.time() - z["ziel"][2] < 12
             wahl = None
@@ -2345,7 +2630,7 @@ class MTKI(MTBot):
                     and time.time() - z["ziel"][2] < 4:
                 time.sleep(0.3)
                 continue
-            if wahl and wahl[1] == "verkauf_fuer" and z["verkauf"] < 6:
+            if wahl and wahl[1] == "verkauf_fuer" and z["verkauf"] < (MOTOR_MAX if _V186["neu"] else 6):
                 # bench units do not fight: turn them into elixir for 3 stars / merge / new boss
                 i, _, nm, eig, kk, sc, opfer = wahl
                 for u in opfer:
@@ -2410,7 +2695,7 @@ class MTKI(MTBot):
                         self.wissen[self._schluessel(neu[0])] = dict(info)  # keep as a pair candidate
                         self.log(f"BANK-POOL (ki152) R{rn}: {nm} ({kk}) behalten, Bank {len(bank) + 1}, elixier={elix - kk}")
                         self._runde_akt.append(("bank_pool", nm, kk))
-                    elif neu and str(self.profil) in BEHALTEN_PROFILE and len(bank) + 1 <= BEHALTEN_MAX_BANK \
+                    elif neu and str(self.profil) in BEHALTEN_PROFILE and len(bank) + 1 <= bank_keep() \
                             and not (nm and besitz_z.get(nm, 0) >= 3):
                         self.wissen[self._schluessel(neu[0])] = dict(info)  # keep (match chance)
                         self.log(f"ZYKLUS-BEHALTEN (ki157) R{rn}: {nm} bleibt auf der Bank ({len(bank) + 1}), elixier={elix - kk}")
@@ -2580,8 +2865,32 @@ class MTKI(MTBot):
                             sperre[u.name] = z["kaeufe"]
                     continue
 
+            # --- 5) Engine: elixir gone or bench full -> sell one bench unit and keep buying
+            if _V186["neu"] and not _V194["planer"] and rn >= MOTOR_AB and frei <= 0 and bank and z.get("motor", 0) < MOTOR_MAX \
+                    and self._sperre_rest(start, rn) > MOTOR_REST_SEK:
+                unbek_m = [u for u in bank if u.name is None]
+                if unbek_m and z.get("motor_info", 0) < 3 and z["infos"] < 14:
+                    z["motor_info"] = z.get("motor_info", 0) + 1
+                    z["infos"] += 1
+                    self.info_lesen(unbek_m[0])
+                    continue
+                drei = {v.name for v in feld + bank if v.name and v.sterne >= 3}
+                namen_l = [karte_name(bild, i) if k else None for i, k in enumerate(kosten)]
+                kaufbar = [k if n and (n == "Boss" or n not in drei) else None for n, k in zip(namen_l, kosten)]
+                u = self._motor_wahl(feld, bank, elix, kaufbar)
+                if u is not None:
+                    z["motor"] = z.get("motor", 0) + 1
+                    ok = self.verkaufen(u)
+                    if ok:
+                        deckel = elix + motor_erloes(u)
+                    else:
+                        z["motor"] += 3
+                    self.log(f"MOTOR R{rn}: {u} verkauft (+{motor_erloes(u)}), Bank {len(bank)}, elixier={elix}: "
+                             f"{'OK' if ok else 'Knopf fehlt'}")
+                    self._runde_akt.append(("motor", u.name, u.sterne, ok))
+                    continue
             # --- 5a) Bench air: sell useless bench units (full bench = no buy, no new shop)
-            if str(self.profil) in BANK_LUFT_PROFILE and bank and z.get("luft", 0) < BANK_LUFT_MAX:
+            if str(self.profil) in BANK_LUFT_PROFILE and not _V194["planer"] and bank and z.get("luft", 0) < BANK_LUFT_MAX:
                 unbek_b = [u for u in bank if u.name is None]
                 if unbek_b and len(bank) >= BANK_LUFT_AB and z.get("luft_info", 0) < 2 and z["infos"] < 14:
                     z["luft_info"] = z.get("luft_info", 0) + 1
@@ -2598,16 +2907,22 @@ class MTKI(MTBot):
                     self._runde_akt.append(("bank_luft", u.name, warum, ok))
                     continue
             # --- 5) bench full -> sell the weakest bench unit (room for copies/bosses)
-            if len(bank) >= 5 and z["verkauf"] < 3:
+            voll = len(bank) >= 5 or z.get("kauf_leer", 0) >= 2  # 2 bench buys without effect = bench full, unit not recognised
+            if voll and not _V194["planer"] and z["verkauf"] < 3 and not (_V186["neu"] and (elix or 0) < 2):
                 for u in bank:
                     if u.name is None and z["infos"] < 14:
                         z["infos"] += 1
                         self.info_lesen(u)
                 feldnamen = {u.name for u in feld}
                 kand = [u for u in bank if u.sterne == 1 and u.name not in feldnamen]
+                if not kand and rn >= UMWAELZEN_AB and elix and elix >= UMWAELZEN_REST + 2:
+                    kand = [u for u in bank if u.sterne == 1]  # only copies, but elixir for new shops is left: give up the weakest
+                if _V192["drei"]:
+                    kand = [u for u in kand if not kopie_von_2(u, feld + bank)] or kand
                 if kand:
                     u = min(kand, key=lambda u: self.staerke(u))
                     z["verkauf"] += 1
+                    z["kauf_leer"] = 0
                     ok = self.verkaufen(u)
                     self.log(f"AUFRAEUMEN Bank voll: {u} verkauft: {'OK' if ok else 'Knopf fehlt'}")
                     continue
@@ -2650,9 +2965,11 @@ class MTKI(MTBot):
             for _n, _e in {(u.name, u.eig) for u in feld if u.name and u.eig and u.eig != "boss"}:
                 _eg[_e] = _eg.get(_e, 0) + 1
             self._kampf_eig = _eg
-            if (str(self.profil) in AUSGEBEN_PROFILE and elix and elix >= 2 and z.get("ausgeben", 0) < 10 and fehlkauf < 4
+            if (str(self.profil) in AUSGEBEN_PROFILE and not _V194["planer"] and elix and elix >= 2 and z.get("ausgeben", 0) < 10 and fehlkauf < 4
                     and not aufstieg_r3):
-                wahl = self.ausgeben_wahl(bild, elix, list(kosten), len(bank), besitz, n_bosse)
+                n_b = 5 if z.get("kauf_leer", 0) >= 2 else len(bank)  # then only merges
+                wahl = (self.ausgeben_wahl(bild, elix, list(kosten), n_b, besitz, n_bosse)
+                        or self.umwaelzen_wahl(bild, rn, elix, kosten, n_b, frei, self._sperre_rest(start, rn)))
                 if wahl:
                     i, grund, nm, eig, kk = wahl
                     z["ausgeben"] = z.get("ausgeben", 0) + 1
@@ -2662,6 +2979,8 @@ class MTKI(MTBot):
                     self._runde_akt.append(("kauf", nm, grund, kk, ok))
                     if not ok:
                         fehlkauf += 1
+                        if grund in ("bank", "boss", "umwaelzen") and len(bank) >= 4:
+                            z["kauf_leer"] = z.get("kauf_leer", 0) + 1
                         deckel = min(deckel, kk - 1)
                         self.info_schliessen(nach)
                         continue
@@ -2676,10 +2995,13 @@ class MTKI(MTBot):
                             nm, kk, eig, feld) > min(self.staerke(u) for u in feld) + 0.75)
                         if str(self.profil) in BANK_LUFT_PROFILE and nm and besitz.get(nm, 0) >= 3:
                             behalten = False  # copy of a 3-star unit only as cycle
+                        if grund == "umwaelzen":
+                            behalten = False
                         if behalten and grund == "bank" and not (nm and nm in besitz) and \
                                 self._verein_reserve(z, rn, nm, kk, elix, "bank"):
                             behalten = False  # sell again in R2/R3 (shop changes) instead of tying up elixir
-                        if not behalten and str(self.profil) in BEHALTEN_PROFILE and len(bank) + 1 <= BEHALTEN_MAX_BANK \
+                        if not behalten and grund != "umwaelzen" and str(self.profil) in BEHALTEN_PROFILE \
+                                and len(bank) + 1 <= bank_keep() \
                                 and not (nm and besitz.get(nm, 0) >= 3):
                             behalten = True  # do not sell at once
                             self.log(f"AUSGEBEN-BEHALTEN (ki157) R{rn}: {nm or '?'} bleibt auf der Bank ({len(bank) + 1})")
@@ -2724,6 +3046,11 @@ class MTKI(MTBot):
                     z["klar_log"] = 1
                     self.log(f"KLARER-GEIST R{rn}: Bank bleibt {[str(u) for u in bank if u not in ohne_p]} "
                              f"(Kopie/2*/unbekannt) - kein Bonus")
+            if _V186["neu"] and not any(kosten) and elix >= 2 and z.get("laden_flug", 0) < 25 \
+                    and self._sperre_rest(start, rn) > 1.5:
+                z["laden_flug"] = z.get("laden_flug", 0) + 1
+                time.sleep(0.12)
+                continue
             # nothing to do: keep looking briefly (orbs, shop), then back to lauf() (re-entry after 2 s)
             if idle == 0 and not z.get("ruhe_bild"):
                 z["ruhe_bild"] = 1
@@ -2757,6 +3084,35 @@ class MTKI(MTBot):
             pass
         return True
 
+    def _motor_pool(self, feld, bank) -> list:
+        """Bench units that may be turned into elixir, least useful first (never 3 stars, buildings, pending swaps, a tank that
+        is still missing on the board)."""
+        b, f, mehr, eb = self.tausch_wahl(bank, feld)
+        tausch = b if f is not None and (mehr or self.staerke(b) + eb > self.staerke(f) + 0.75) else None
+        fn = {u.name for u in feld}
+        alle = feld + bank
+        kand = [u for u in bank if u.name and u.name != "Attrappe" and not gebaeude(u) and u is not tausch and u.sterne <= 2
+                and not (_V178["neu"] and u.name in TANK_KERN and u.name not in fn)]
+        if _V192["drei"] and len(bank) < 5:
+            kand = [u for u in kand if not kopie_von_2(u, alle)]
+        return sorted(kand, key=lambda u: motor_wert(u, alle))
+
+    def _motor_wahl(self, feld, bank, elix, kosten):
+        """Bench unit to sell now, or None if the bench rest is reached or a sale would not pay for the next card."""
+        zwei = [u for u in pool_alle if u.sterne == 2 and motor_wert(u, feld + bank)[0] == 0] \
+            if (pool_alle := self._motor_pool(feld, bank)) else []
+        if len(zwei) > BANK_ZWEI:
+            return min(zwei, key=lambda u: self.staerke(u))
+        halten = 3 if VEREIN_ELIX.get(str(self.profil), 1) > 1 else 2
+        preise = [k for k in kosten if k]
+        pool = pool_alle
+        if len(bank) <= halten or not preise or not pool:
+            return None
+        if len(bank) < 5 and (elix or 0) >= min(preise):
+            return None  # a card is affordable and fits: the buying rules decide
+        u = pool[0]
+        return u if (elix or 0) + motor_erloes(u) >= min(preise) else None
+
     def _bank_luft_wahl(self, feld, bank, rn, frei, elix=None):
         """Useless bench unit -> (unit, reason) or None. First copies of a troop that already has 3 stars, then with a full bench
         the weakest 1-star unit, otherwise units without a partner that are not stronger than the weakest board unit (from
@@ -2767,6 +3123,9 @@ class MTKI(MTBot):
         b, f, mehr, eb = self.tausch_wahl(bank, feld)
         tausch = b if f is not None and (mehr or self.staerke(b) + eb > self.staerke(f) + 0.75) else None
         kand = [u for u in bank if u.name and u.name != "Attrappe" and not gebaeude(u) and u is not tausch]
+        if _V178["neu"]:  # a tank that is not on the board yet is never "useless"
+            fn = {u.name for u in feld}
+            kand = [u for u in kand if u.name not in TANK_KERN or u.name in fn]
         partner = lambda u: [v for v in alle if v is not u and v.name == u.name]
         k3 = [u for u in kand if u.sterne < 3 and any(v.sterne >= 3 for v in partner(u))]
         if k3:
@@ -2777,14 +3136,18 @@ class MTKI(MTBot):
             ohne = [u for u in kand if not partner(u) and not self._tausch_gewinn(u, feld)[1]] if frei <= 0 else []
         else:
             ohne = [u for u in kand if not partner(u) and self.staerke(u) <= schwach + 0.75] if frei <= 0 else []
+        if _V186["neu"] and len(bank) >= 5 and (elix or 0) < 2:
+            return None
         if len(bank) >= 5:
             pool = ohne or [u for u in kand if u.sterne == 1]
+            if _V192["drei"]:
+                pool = [u for u in pool if not kopie_von_2(u, alle)] or pool
             if pool:
                 return min(pool, key=lambda u: self.staerke(u)), "Bank voll"
         # Bench 3 + lots of elixir = space is needed (8/12 elixir unused in R4/R5 because the keep-bench rule blocks cycling with a
         # full bench). Then sell the weakest OLD unit without a partner (not the one just bought) and keep buying.
-        platz_noetig = len(bank) >= BEHALTEN_MAX_BANK and (elix or 0) >= BEHALTEN_ELIX_PLATZ
-        if str(self.profil) in BEHALTEN_PROFILE and len(bank) < 4 and not platz_noetig:
+        platz_noetig = len(bank) >= bank_keep() and (elix or 0) >= BEHALTEN_ELIX_PLATZ
+        if str(self.profil) in BEHALTEN_PROFILE and len(bank) < bank_voll() and not platz_noetig:
             return None  # sell only when space is needed
         if not ohne or (len(bank) < BANK_LUFT_AB and rn < 5):
             return None
@@ -2901,6 +3264,80 @@ class MTKI(MTBot):
             self._runde_akt.append(("staerker_zeit", nm, kk, round(rest, 1)))
         return True
 
+    def _planer_wahl(self, bild, kosten, elix, team, feld, bank, rn, z):
+        """Planer wahl."""
+        if elix is None:
+            return None
+        alle = [u for u in feld + bank if not gebaeude(u) and u.name != "Attrappe"]
+        ein = [(u.name if u.name in KOSTEN else None, max(1, u.sterne)) for u in alle]
+        laden = []
+        for i in range(3):
+            if kosten[i]:
+                nm = karte_name(bild, i)
+                nm = boss_name(bild, i) if nm == "Boss" else nm
+                if nm in KOSTEN:
+                    laden.append((i, nm, kosten[i]))
+                    if (nm, 1) not in ein and (None, 1) in ein and self.pfeil(bild, i):
+                        ein[ein.index((None, 1))] = (nm, 1)  # the green arrow proves the unread unit is this troop
+                elif team[0] + len(bank) < team[1]:
+                    laden.append((i, None, kosten[i]))  # unreadable card only for an empty slot
+        leben = self._leben if getattr(self, "_leben", None) is not None else getattr(self, "_leben_alt", 10)
+        # board units are only sold while there is time to move a replacement; units bought this round stay (no buy and sell)
+        gekauft = {a[1] for a in getattr(self, "_runde_akt", []) if a and a[0] == "kauf" and a[1] and a[-1]}
+        knapp = self._sperre_rest(getattr(self, "_pstart", time.time()), rn) < 7
+        fest = [k for k, u in enumerate(alle) if u.name is None or u.name in gekauft or (knapp and not u.bank)
+                or (u.sterne >= 3)]
+        platz = max(team[1], 1)
+        bank_max = 5 if z.get("kauf_leer", 0) < 2 else max(0, len(bank) - 1)
+        # first only bench sales; a board unit is sold only for a clear gain (the empty slot costs time and may stay empty)
+        feld_k = [k for k, u in enumerate(alle) if not u.bank]
+        a = mt_planer.beste_aktion(ein, int(elix), laden, platz, rn, leben, bank_max, sorted(set(fest) | set(feld_k)))
+        a2 = None if knapp else mt_planer.beste_aktion(ein, int(elix), laden, platz, rn, leben, bank_max, fest)
+        if a2 and a2[0] > (a[0] if a else 0.0) + PLANER_FELD_MIN:
+            a = a2
+        if not a:
+            if z.get("planer_log") != z["kaeufe"]:
+                z["planer_log"] = z["kaeufe"]
+                self.log(f"PLANER R{rn}: kein Kauf lohnt sich, elixier={elix} leben={leben} laden={[(n, k) for _, n, k in laden]}")
+            return None
+        g, i, opfer, merge = a
+        nm, kk = next((n, k) for s, n, k in laden if s == i)
+        eig = NAME_EIG.get(nm)
+        self.log(f"PLANER R{rn}: {nm} ({kk}) +{g:.1f}{' vereinigt' if merge else ''}"
+                 f"{' dafuer weg: ' + ', '.join(str(alle[k]) for k in opfer) if opfer else ''} elixier={elix} leben={leben}")
+        if opfer:
+            return (i, "verkauf_fuer", nm, eig, kk, g, [alle[k] for k in opfer])
+        if merge:
+            return (i, "drei" if (nm, 2) in ein else "pfeil", nm, eig, kk, g)
+        return (i, "fuellen" if team[0] < team[1] else "plan", nm, eig, kk, g)
+
+    def _planer_tausch(self, bank, feld):
+        """Planer tausch."""
+        b1 = [u for u in bank if not gebaeude(u) and u.name in KOSTEN]
+        f1 = [u for u in feld if not gebaeude(u) and u.name != "Attrappe"]
+        if not b1 or not f1:
+            return (bank[0] if bank else None), None, False, 0.0
+        k = lambda u: (u.name if u.name in KOSTEN else None, max(1, u.sterne))
+        jetzt = mt_planer.feld_wert([k(u) for u in f1])
+        wert, ziel = mt_planer.bestes_feld(tuple(sorted((k(u) for u in f1 + b1), key=str)), len(f1))
+        if wert - jetzt < 0.6:
+            return b1[0], None, False, 0.0
+        soll = list(ziel)
+        raus = []
+        for u in f1:
+            if k(u) in soll:
+                soll.remove(k(u))
+            else:
+                raus.append(u)
+        rein = []
+        for u in b1:
+            if k(u) in soll:
+                soll.remove(k(u))
+                rein.append(u)
+        if not rein or not raus:
+            return b1[0], None, False, 0.0
+        return (max(rein, key=lambda u: mt_planer.kraft(*k(u))), min(raus, key=lambda u: mt_planer.kraft(*k(u))), True, 0.0)
+
     def kauf_wahl(self, bild, kosten, elix, team, feld, bank, rn, z):
         """Best shop card -> (slot, reason, name, trait, cost, value) or None."""
         # free board slots not already filled from the bench (copies of a board troop fill no slot)
@@ -2937,27 +3374,29 @@ class MTKI(MTBot):
         vm = vm if str(self.profil) in VEREIN_PROFILE else []
         kb = 1 if "Kombobonus" in vm else 0  # a merge brings a unit = fills a slot
         vm_boost = set()
-        # Bandit verein_vor_boss. 1 = a new boss still goes before every normal buy, but AFTER merges (arrow/pair). The previous
-        # plan put the boss before every merge: place 2.92 (n=13) vs boss4 2.50 (n=12); 2+ two-star units at end of R3 -> 2.59,
-        # none -> 3.14.
         vvb = self.param.get("verein_vor_boss", 0) and nutzer
         if str(self.profil) in VVB_AB_PROFILE and nutzer and getattr(self, "spiele", 0) % 2 == 0:
             vvb = 1  # A/B: even games merge before a new boss
         if str(self.profil) in VVB_FEST_PROFILE and nutzer:
             vvb = 1  # fixed (A/B 2.25 vs 2.94, p 0.05)
         b4 = self.param.get("plan") in ("boss4", "nutzer") and not sp
-        # Earliest round for a new boss (bandit, experimental). Exploiting profiles use the better value: boss_ab=3 +5.2
-        # trophies/game n=16, boss_ab=2 -7.8 n=5
-        # later 2 (bandit: 2 -> top 2 45 % n=77, 3 -> 34 % n=85)
         boss_ab = self.param.get("boss_ab", 2)
-        # Forced boss reserve 5 for boss4 removed: it blocked cycle/copy/staerker almost always. AI 2.6-2.9 merges/game vs old bot
-        # 5.1 (old bot ~+8 trophies/game, AI ~-1.6).
-        # Boss reserve now only exists as bandit arm boss_reserve (0: -2.0 n=54, 5: -2.4 n=21)
         feldnamen = {u.name for u in feld if u.name}
         gekauft = {a[1] for a in getattr(self, "_runde_akt", []) if a and a[0] == "kauf" and a[1] and a[-1]}
         opfer_pool = sorted([u for u in bank if u.sterne == 1 and u.eig != "boss" and u.name not in BOSSE],
                             key=lambda u: (u.name in feldnamen, self.staerke(u)))
+        if _V178["neu"]:
+            opfer_pool = [u for u in opfer_pool if u.name not in TANK_KERN or u.name in feldnamen]
+        if _V186["neu"] and rn >= MOTOR_AB:
+            opfer_pool = self._motor_pool(feld, bank)
+        opfer_alle = opfer_pool
+        if _V192["drei"]:
+            opfer_pool = [u for u in opfer_pool if not kopie_von_2(u, feld + bank)]
         ziel = z.get("ziel")
+        if _V194["planer"] and not (ziel and time.time() - ziel[2] < 12):
+            if TURBO and z.get("turbo") and not (rn == 3 and "Aufstieg" in getattr(self, "_modi", [])):
+                return None  # mt_turbo has bought what is worth buying
+            return self._planer_wahl(bild, kosten, elix, team, feld, bank, rn, z)
         if ziel and time.time() - ziel[2] < 12:  # 6 -> 12 s
             i, kk, _ = ziel
             if kosten[i] == kk and kk <= elix:
@@ -2982,7 +3421,11 @@ class MTKI(MTBot):
                 pf = pf or bv
                 neu_boss = (eg == "boss" and not pf and rn >= boss_ab and len(bosse) < 4 and not (bnm and bnm in bosse)
                             and not sp)  # sell nothing for a new 1-star boss any more
-                if not (pf or neu_boss):
+                tnm = bnm or karte_name(bild, i)
+                neu_tank = _V178["neu"] and not pf and rn >= TANK_AB and tnm in TANK_KERN and tnm not in namen_besitz
+                kop2 = _V192["drei"] and not (pf or neu_boss or neu_tank) and rn >= 2 and frei <= 0 \
+                    and namen_besitz.get(tnm, 0) == 2
+                if not (pf or neu_boss or neu_tank or kop2):
                     continue
                 # on an arrow never sell the merge partner (same name)
                 ziel_nm = (bnm or karte_name(bild, i)) if pf else None
@@ -2991,7 +3434,8 @@ class MTKI(MTBot):
                     # For a merge also bench units bought today (never the partner); unknown bench units only if the 1-star partner is known by
                     # name
                     partner_da = any(v.name == ziel_nm and v.sterne == 1 for v in feld + bank)
-                    pool = [u for u in opfer_pool if u.name != ziel_nm and (u.name or partner_da)]
+                    pool = [u for u in opfer_pool if u.name != ziel_nm and (u.name or partner_da)] \
+                        or [u for u in opfer_alle if u.name != ziel_nm and (u.name or partner_da)]
                 if (neu_boss or (pf and eg == "boss")) and (self.param.get("boss_feld", 0) or (b4 and neu_boss)) \
                         and frei <= 0 and z.get("feld_opfer", 0) < (2 if nutzer and neu_boss else 1):
                     # Bandit: also sacrifice a weak 1-star board unit for a NEW boss or for a 2-star boss (arrow). Boss 4 = +300 % HP; without
@@ -3008,7 +3452,7 @@ class MTKI(MTBot):
                     if elix + summe >= kk:
                         break
                     opfer.append(u)
-                    summe += (u.kosten or 2) - 1
+                    summe += motor_erloes(u)
                 # The board must stay full after the buy. Two board sacrifices for one new boss (princess + firecracker, forest 2 active,
                 # trait gift mode) -> fight with 4/5, 10 -> 5 -> 2 lives, place 4. Board afterwards = board - sacrifices + 1 boss + bench
                 # rest.
@@ -3017,8 +3461,20 @@ class MTKI(MTBot):
                 # a merge brings no new unit onto the board
                 if team[0] - n_feld + (0 if pf else 1) + bank_rest < team[1]:
                     continue
+                if kop2 and (len(opfer) > 2 or any(v.name == u.name for u in opfer for v in feld + bank if v is not u)):
+                    continue  # do not give up a pair or more than two units for one copy
                 if elix + summe >= kk and opfer:
                     sc = (900 if pf else 500) - 50 * len(opfer)
+                    if kop2:
+                        sc = (890 if _V193["fokus"] else 620) - 20 * len(opfer)
+                        if (rn, i, tnm) not in z.setdefault("kop2_log", set()):
+                            z["kop2_log"].add((rn, i, tnm))
+                            self.log(f"KI192 R{rn}: Kopie {tnm} ({kk}) fuer 3 Sterne mit elixier={elix} durch {len(opfer)} Verkauf")
+                    if neu_tank:
+                        sc = (560 if _V193["fokus"] else 860) - 50 * len(opfer)  # before normal merges and copies, they would reshuffle the shop
+                        if not z.get("ki183_log"):
+                            z["ki183_log"] = 1
+                            self.log(f"KI183 R{rn}: fehlender Panzer {tnm} ({kk}) mit elixier={elix} durch {len(opfer)} Verkauf")
                     if b4 and neu_boss and len(bosse) == 3:
                         sc += 300   # 4. Boss: Boss-Stufe 4 = +300 % HP
                     if nutzer and neu_boss:
@@ -3058,10 +3514,11 @@ class MTKI(MTBot):
                         self._unlesbar_fotos = getattr(self, "_unlesbar_fotos", 0) + 1
                         self.speichern(bild, f"unlesbar_s{i}")
                 if (str(self.profil) in LERN_PROFILE and kk == 5 and nm is None and rn >= LERN_AB and kk <= elix
-                        and frei <= 0 and len(bank) < 4 and getattr(self, "_lern_n", 0) < LERN_MAX and not z.get("lern")
+                        and frei <= 0 and len(bank) < bank_voll() and getattr(self, "_lern_n", 0) < LERN_MAX and not z.get("lern")
                         and (best is None or best[5] < 100)):
                     best = (i, "lernen", None, None, kk, 100)  # learn an unknown 5-cost unit
                 continue  # grey/unreadable card
+            tank_neu = _V178["neu"] and not pf and nm in TANK_KERN and nm not in namen_besitz
             if eig == "boss" and not pf and rn < boss_ab and \
                     any(kosten[j] and kosten[j] <= elix and karte_name(bild, j) != "Boss" for j in range(3) if j != i):
                 # The "other affordable card" must not be a boss: shop with 3x boss (5), 9 elixir, team 2/4; each boss counted as the
@@ -3091,6 +3548,9 @@ class MTKI(MTBot):
             # musketeer left 2 elixir but only 3-cost cards in the shop, the slot stayed empty)
             bedarf = (min(andere) if andere else 2) + 2 * (frei - 1) if frei > 0 else 0
             ve = VEREIN_ELIX.get(str(self.profil), 1)
+            if ve > 1 and sum(1 for a in getattr(self, "_runde_akt", []) if a[0] == "kauf" and a[4]
+                              and a[2] in ("pfeil", "drei", "paar")) >= EMPRESS_MAX:
+                ve = 1  # season 12: empress bonus capped at 5 merges per round
             luecke = frei > 0 and elix - kk + ve < bedarf
             if kb and frei > 0:
                 luecke = frei > 1 and elix - kk + ve < (min(andere) if andere else 2) + 2 * (frei - 2)
@@ -3108,18 +3568,32 @@ class MTKI(MTBot):
                 elif luecke:
                     sc = 250 + 5 * ks
                     self._luecke_log(z, rn, nm, "pfeil", kk, elix, frei, bedarf)
-            elif paar and (frei > 0 or len(bank) < 4):
+            elif tank_neu and frei <= 0 and rn >= 2 and (len(bank) < bank_voll() or opfer_pool):
+                sc = 585 if rn < TANK_AB or _V193["fokus"] else 970
+                if len(bank) >= bank_voll():
+                    opfer = [u for u in opfer_pool if u.name not in gekauft][:1]
+                    if opfer and z.get("verkauf", 0) < 4 and (best is None or sc > best[5]):
+                        best = (i, "verkauf_fuer", nm, eig, kk, sc, opfer)
+                    continue
+                gr = "ziel"
+            elif paar and (frei > 0 or len(bank) < bank_voll()):
                 sc, gr = 580 + 10 * ks, "paar"
+                if _V193["fokus"] and namen_besitz.get(nm, 0) == 2:
+                    sc = 960  # both copies = third star at once
                 if frei > 1 + kb and elix - 2 * kk + ve < 2 * (frei - 1 - kb):
                     sc = 250 + 5 * ks
                     self._luecke_log(z, rn, nm, "paar", kk, elix, frei, 2 * (frei - 1 - kb))
             elif frei > 0:
                 sc, gr = 300 + 10 * ks, "fuellen"
+                if tank_neu and rn >= 2:
+                    sc += 150 + (250 if rn >= TANK_AB else 0)
                 # Ruler with +1 elixir per merge: R1 has only 2 slots; buying boss bandit (4) / golden knight (4) as fillers meant no merge
                 # until R3, 10 -> 7 -> 2 lives. Cheap fillers leave elixir for arrow/pair (+2 per merge with this ruler)
                 if (self.param.get("fuell_billig", 0) or str(self.profil) in VEREIN_ELIX) and rn <= 3:
                     # (bandit, experimental): cheap filler, elixir stays for refilled pairs
                     sc -= 15 * max(0, kk - 2)
+                if _V186["neu"] and rn <= 4 and not ("Erste Wahl" in getattr(self, "_modi", []) and z["kaeufe"] == 0):
+                    sc -= 30 * max(0, kk - 2)
                 if rn == 1 and str(self.profil) in R1_WAHL_PROFILE and nm in R1_GUT + R1_SCHLECHT:
                     sc += 35 if nm in R1_GUT else -45
                     if (i, nm) not in z.setdefault("r1_wahl_log", set()):
@@ -3135,20 +3609,26 @@ class MTKI(MTBot):
                 elif frei >= 2 and elix - kk < 3 * (frei - 1) and str(self.profil) in REST3_PROFILE:
                     # new shop after the buy: with 2 left only 47 % an affordable card, with 3 left 97 %
                     sc -= 60
-            elif sp and nm and namen_besitz.get(nm, 0) >= 2 and len(bank) < 4 and elix >= kk \
+            elif sp and nm and namen_besitz.get(nm, 0) >= 2 and len(bank) < bank_voll() and elix >= kk \
                     and not (luft and namen_besitz[nm] >= 3):
-                # Copy of an own 2-star unit -> 3 stars with the next copy (winners: 3/4-star units).
-                # Right after merges (arrow 600+), before "staerker" (200+) and cycle; copy of a 3-star unit slightly lower
-                # No more copies of 3-star units (4 stars need 4 more copies; they only lay on the bench)
                 sc, gr = (590 if namen_besitz[nm] == 2 else 420) + 10 * kk, "kopie"
-            elif len(bank) < 4 and st_gew > 0.75 and res_st and not (luft and namen_besitz.get(nm, 0) >= 3) \
+                if _V193["fokus"] and namen_besitz[nm] == 2:
+                    sc = 900 + 10 * kk
+            elif len(bank) < bank_voll() and st_gew > 0.75 and res_st and not (luft and namen_besitz.get(nm, 0) >= 3) \
                     and not self._staerker_spaet(z, rn, nm, kk) \
                     and not self._verein_reserve(z, rn, nm, kk, elix, "staerker")                     and not self._ace_zyklus(z, rn, feld, bank, nm, kk, elix, kosten):
                 sc, gr = 200 + 10 * st_gew, "staerker"
-            elif nm and namen_besitz.get(nm, 0) >= 2 and len(bank) < 4 and elix - kk >= 1 and res_ok \
+                if _V178["neu"] and rn >= 3 and kk >= TANK_JAGD_KOSTEN and nm not in TANK_KERN \
+                        and 2 <= len(TANK_KERN & set(namen_besitz)) < 4 \
+                        and any(j != i and kosten[j] and kosten[j] <= 3 and elix - kosten[j] >= 2 for j in range(3)):
+                    if not z.get("ki185_log"):
+                        z["ki185_log"] = 1
+                        self.log(f"KI185 R{rn}: {nm or '?'} ({kk}) ausgelassen, Panzer {len(TANK_KERN & set(namen_besitz))}/4 gesucht")
+                    continue
+            elif nm and namen_besitz.get(nm, 0) >= 2 and len(bank) < bank_voll() and elix - kk >= 1 and res_ok \
                     and not (luft and namen_besitz[nm] >= 3):
                 sc, gr = 150 + 5 * kk, "kopie"
-            elif len(bank) >= 4 and res_ok and z.get("verkauf", 0) < 4 and \
+            elif len(bank) >= bank_voll() and res_ok and z.get("verkauf", 0) < 4 and \
                     ((b4 and neu_b) or st_gew > 1.5) and not (luft and namen_besitz.get(nm, 0) >= 3):
                 # A full bench (1-star copies) blocked boss/stronger card; 6 elixir were left in the last life with a boss (5) in the shop.
                 # Now: sell the weakest bench unit, then buy.
@@ -3167,16 +3647,14 @@ class MTKI(MTBot):
             # No cycle with a full keep-bench (three units bought and sold again at once, exactly what should not happen). Elixir
             # carries over to the next round.
             elif rn >= self.param.get("zyklus_ab", 3) and z["zyklen"] < 30 and len(bank) < 5 and \
-                    not (str(self.profil) in BEHALTEN_PROFILE and len(bank) >= BEHALTEN_MAX_BANK) and \
-                    (elix - kk >= max(self.param.get("jagd_rest", 2), 0 if self.param.get("zyklus_reserve", 0) else boss_res)
+                    not (str(self.profil) in BEHALTEN_PROFILE and len(bank) >= bank_keep()) and \
+                    ((_V186["neu"] and rn >= MOTOR_AB and nm and namen_besitz.get(nm, 0) < 3)
+                     or elix - kk >= max(self.param.get("jagd_rest", 2), 0 if self.param.get("zyklus_reserve", 0) else boss_res)
                      or (str(self.profil) in ZYKLUS_FRUEH_PROFILE and rn <= 3 and kk <= elix
                          and elix - 1 >= self.param.get("jagd_rest", 2))):
                 sc, gr = 10 - kk, "zyklus"
             else:
                 continue
-            # New, different boss before merges of cheap cards. 66 games: >=2 bosses on the board -> place 2.0; 0-1 bosses -> 3.4.
-            # Not if it leaves slots empty.
-            # Now only as bandit arm boss_vorrang=1 (experimental), otherwise as before
             if self.param.get("boss_vorrang", 0) and b4 and neu_b \
                     and gr in ("fuellen", "staerker") \
                     and not (frei >= 2 and elix - kk < 2 * (frei - 1)):
@@ -3191,7 +3669,7 @@ class MTKI(MTBot):
             # that it costs lives here).
             if str(self.profil) in LERN_PROFILE and getattr(self, "kauf_lerner", None) is not None:
                 lb = self.kauf_lerner.bonus(gr, rn)
-                sc += lb
+                sc += lb if not (_V186["neu"] and gr == "zyklus") else 0
                 if gr == "zyklus" and sc <= 0:
                     if not z.get("lern_zyk_log"):
                         z["lern_zyk_log"] = 1
@@ -3199,10 +3677,6 @@ class MTKI(MTBot):
                     continue
             if best is None or sc > best[5]:
                 best = (i, gr, nm, eig, kk, sc)
-        # Shop not fully readable at round start -> the AI bought the only recognised card and left a team slot empty (boss bandit
-        # (4) 1 s after phase start, then 1 elixir with barbarian (2) + goblin cage (3) in the shop). 30 games: round 1 not full
-        # 10x -> place 3.00, lives R3 6.9; full -> 2.65, 8.6. Bandit fuell_warte (experimental): 1 = re-read up to 3x before such a
-        # buy
         if best and best[1] == "fuellen" and frei >= 2 and elix - best[4] < 2 * (frei - 1) \
                 and self.param.get("fuell_warte", 0) and z.get("fuell_warte", 0) < 3:
             unlesbar = [j for j in range(3) if j != best[0] and

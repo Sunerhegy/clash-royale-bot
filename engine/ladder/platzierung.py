@@ -400,22 +400,6 @@ def bewerte_gebaeude(kartenname: str, kachel, state, ziel) -> float:
     if kachel[1] > turmreihe:
         punkte -= 25.0 * (kachel[1] - turmreihe)
 
-    # 2. THE 4-3 POSITION.
-    #
-    #    From common cycle-deck guides: place the defensive building 4 tiles from the river and 3 from the centre; this
-    #    pulls building-targeting tanks toward the centre while a ranged unit cleans up from behind.
-    #
-    #    On this grid:
-    #
-    #        river/bridge    row 17
-    #        own towers      row 24
-    #        centre line     column 8   (towers on 3 and 13)
-    #
-    #    4 tiles from the river is row 21, which is also 3 tiles in front of the tower line. Both phrasings mean the same
-    #    tile, which confirms the reading.
-    #
-    #    Why the 3 columns matter: centred, the building pulls from both lanes but NOT FAR ENOUGH. Placed on the attack
-    #    side it pulls the tank across the board while BOTH princess towers shoot it.
     punkte -= 7.0 * abs(kachel[1] - (turmreihe - _GEBAEUDE_REIHEN_VOR_TURM))
 
     # 3. INTO THE MIDDLE.

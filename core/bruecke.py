@@ -1,16 +1,8 @@
 """Bridge: attach the proven game engines (engine/ladder = ladder, engine/merge = merge mode) to the dashboard without
-rewriting their game logic.
-
-What happens here (all by swapping module attributes before the engine runs):
+rewriting their game logic. What happens here (all by swapping module attributes before the engine runs):
 - time.sleep of the engines -> rt.schlaf: STOP works in every wait (Abbruch is a BaseException, the many
                               `except Exception` handlers of the engine do not swallow it)
-- learn.log / MTBot.log    -> rt.log: TRAIN -> action train, POKALE -> metric trophies, SCREEN -> loop_node_id
-- dashboard.write_status   -> live image (540 px, JPEG 60, every 2 s) + activity
-- record_match_result      -> progress.matches_played, wins_today/losses_today
-- clan.anfrage_faellig/krieg_faellig -> only if the module (requests/clan war) is on; commands force them
-- clan_ablauf.etwas_zu_tun -> safe point in the lobby: commands, account check, time window
-- pause (dashboard) / outside the play window -> the engine's old pause file: it finishes the running match and
-  then parks in the lobby (never stops in the middle of a match)
+- learn.log / MTBot.log    -> rt.log:
 """
 from __future__ import annotations
 

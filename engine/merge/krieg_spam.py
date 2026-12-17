@@ -10,6 +10,7 @@ import sys
 import time
 import cv2
 import numpy as np
+from engine.merge import geschenk
 from engine.merge.mt_geraet import MTGeraet
 from engine import viel_glueck
 
@@ -61,6 +62,10 @@ def main(profil: str, max_min: float = 8.0) -> None:
                 n += 1
             time.sleep(0.7)
         else:
+            if gesehen and geschenk.ist_ergebnis(bild):  # gift can only be chosen for ~30 s
+                time.sleep(2)
+                geschenk.waehle(g, log)
+                break
             if gesehen and time.time() - zuletzt > 20:
                 break
             time.sleep(1.0)

@@ -13,16 +13,17 @@ Ein Bot für Clash Royale auf MuMu Player. Er spielt Ladder-Kämpfe und den Modu
 ## Was er kann
 
 - **Ladder.** Spielt Ranglistenspiele mit einem Deck aus der Konfiguration. Er liest Handkarten, Elixier, Turm-HP und die Truppen auf dem Feld und wählt dann Karte und Feld.
-- **Merge Tactics.** Spielt Merge Tactics: kauft, vereinigt, stellt auf und tauscht Einheiten und lernt nach jedem Spiel, welche Einheiten und Züge die wenigsten Leben kosten.
+- **Merge Tactics.** Spielt Merge Tactics (Saison 12): kauft, vereinigt, stellt auf und tauscht Einheiten, verkauft für Elixier und holt die Aufgaben-Belohnungen des Herrschers ab. Ein Planer bewertet vor jedem Kauf die ganze Lage, und der Bot lernt nach jedem Spiel dazu.
 - **Ein Modus je Account.** `ladder`, `merge` oder `off`, eingestellt in `config.local.json` oder im Dashboard. Accounts mit `protected` spielen nie Ladder, egal welcher Modus eingestellt ist.
 - **Clan-Krieg.** Spielt die freien Kriegskämpfe an einer sicheren Stelle in der Lobby. Ein Knopf im Dashboard spielt alle Accounts nacheinander und schließt danach das Spiel. Standardmäßig aus.
 - **Kartenanfragen.** Fordert im Clan-Chat eine Karte an, wenn das Spiel es erlaubt. Standardmäßig aus.
+- **Gratis-Belohnungen.** Holt Belohnungen aus Pass Royale, Kronen, Events und Pokalpfad zwischen zwei Merge-Spielen ab. Wahl-Belohnungen bleiben für dich liegen. Ist das Inventar voll, macht das Spiel aus dem Rest Gems. Standardmäßig aus, mit Schalter je Account.
 - **Steuerung im Dashboard.** Start und Stopp, Livebild, Log, Ablaufgrafik, Verlauf und alle Einstellungen je Account.
-- **Gibt nie etwas aus.** Der Code hat keine Kauflogik: keine Gems, kein Shop, keine Pass-Belohnungen. Nichts startet, bevor du auf Start drückst.
+- **Gibt nie etwas aus.** Der Code hat keine Kauflogik: keine Gems, kein Shop, keine Angebote. Nichts startet, bevor du auf Start drückst.
 
 ## So funktioniert er
 
-Der Bot liest den Emulator-Bildschirm, erkennt, auf welcher Seite er ist, entscheidet und tippt über ADB. Im Spiel kommt das Bild direkt aus dem MuMu-Renderer, Menüs und Lobby laufen über `adb screencap`.
+Der Bot liest den Emulator-Bildschirm, erkennt, auf welcher Seite er ist, entscheidet und tippt. Im Spiel kommt das Bild direkt aus dem MuMu-Renderer, Menüs und Lobby laufen über `adb screencap`.
 
 ### Was er sieht
 
@@ -79,7 +80,7 @@ Der Bot liest den Emulator-Bildschirm, erkennt, auf welcher Seite er ist, entsch
 2. Kugeln einsammeln, dann Einheiten von der Bank aufs Feld ziehen, solange Platz ist.
 3. Gegenstände nach ihrer Wirkung verteilen.
 4. Eine stärkere Bank-Einheit gegen die schwächste Einheit auf dem Feld tauschen.
-5. Nach Stärkewert kaufen (Kosten × 2^(Sterne−1) + gelernter Einheitswert + Boss- und Eigenschaftsbonus). Verkauft wird nur, wenn ein Platz oder Elixier fehlt.
+5. Kaufen, was die ganze Lage am meisten verbessert: Sterne, aktive Eigenschaften, Paare, die noch vereinigt werden können, und das übrige Elixier. Was am wenigsten hilft, wird dafür verkauft.
 6. Vor dem Kampf in Reihen aufstellen: Nahkämpfer vorn, Fernkämpfer dahinter.
 7. Nach dem Spiel die Platzierung speichern und Einheitswerte und Strategieparameter anpassen.
 
@@ -93,8 +94,8 @@ Der Bot liest den Emulator-Bildschirm, erkennt, auf welcher Seite er ist, entsch
 | Erkennung | OpenCV-Vorlagenvergleich, Farbmasken, Ultralytics YOLO mit den KataCR-Gewichten |
 | Text | EasyOCR für Turm-HP und Pokale |
 | Ladder-Entscheidung | Konterregeln (Gebäude gegen Gebäudejäger, Flächenschaden gegen Schwärme, Luftabwehr gegen Luft) und ein kleines Policy-Netz, trainiert mit REINFORCE |
-| Merge-Entscheidung | Thompson Sampling je Strategieparameter, bayessche Einheitswerte, Ridge-Regression von Kauf- und Verkaufsaktionen gegen verlorene Leben |
-| Eingabe | ADB-Tippen und -Wischen, ein Android-Nutzer je Account in einer gemeinsamen MuMu-Instanz |
+| Merge-Entscheidung | Planer, der jeden möglichen Kauf und Verkauf in der aktuellen Lage bewertet, Thompson Sampling je Strategieparameter, bayessche Einheitswerte, Ridge-Regression von Kauf- und Verkaufsaktionen gegen verlorene Leben |
+| Eingabe | ADB-Tippen und -Wischen; in Merge-Runden direkte Berührung über die MuMu-Schnittstelle (etwa 30 ms je Tipp). Ein Android-Nutzer je Account in einer gemeinsamen MuMu-Instanz |
 | Last | Erkennung pausiert außerhalb von Kämpfen, über einer eingestellten CPU/GPU-Last bremst der Bot (höchstens 80 %) |
 
 ## Installation
@@ -154,6 +155,7 @@ Die Accounts stehen in `config.local.json` neben `main.py` (Git ignoriert die Da
 | `accounts[].ladder.card_costs` | `{}` | Elixierkosten für Karten, die in der eingebauten Tabelle fehlen |
 | `accounts[].ladder.trophy_goal` / `trophy_floor` | `0` | am Ziel aufhören, unter der Untergrenze pausieren (0 = aus) |
 | `accounts[].merge.hero` | leer | dein Held im Merge-Modus; nur `spirit_empress` ändert das Verhalten (+1 Elixier je Vereinigung) |
+| `accounts[].merge.unit_levels` | `{}` | deine Kartenstufen, z. B. `{"Ritter": 9, "Riese": 11}`; höhere Stufen wertet der Planer etwas besser |
 
 Im Dashboard unter **Custom**:
 
@@ -164,6 +166,7 @@ Im Dashboard unter **Custom**:
 | `allgemein.lastgrenze` | `80` | CPU/GPU-Last in Prozent, ab der der Bot bremst (höchstens 80) |
 | `clan_war.aktiv` | `false` | freie Clan-Kriegskämpfe spielen |
 | `requests.aktiv` | `false` | Karten anfordern |
+| `rewards.aktiv` | `false` | Gratis-Belohnungen zwischen zwei Merge-Spielen abholen; ab Bot Control Center 1.3.0 auch als Schalter im Kopf der Account-Seite |
 | `training.ergebnis_training` | `true` | Ladder-Policy nach jedem Spiel anpassen |
 
 ## Aufbau
@@ -173,7 +176,7 @@ card-arena-bot/
 ├─ main.py          Einstieg (Bot-Lauf, --publish, --discover, --dry-run, --aktion clankrieg)
 ├─ publish.py       erzeugt Manifest, Einstellungsschema und Presets fürs Dashboard
 ├─ core/            gemeinsame Teile: Accounts und Modi, Gerät, Ablauf, Laufzeit, Clan-Krieg-Lauf
-├─ modules/         eine Datei je Modus: ladder, merge, clan_war, requests, training
+├─ modules/         eine Datei je Modus: ladder, merge, clan_war, requests, rewards, training
 ├─ engine/ladder/   Ladder-Engine: Bild, Erkennung, Detektor, Taktik, Policy-Netz
 ├─ engine/merge/    Merge-Engine: Feldmodell, Laden, Lernmodell, schnelles Bild
 ├─ discovery/       findet Accounts im Emulator (nur lesen)

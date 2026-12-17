@@ -26,6 +26,7 @@ sections:
             art: modus
         allow_disable: true
         default:
+          - { id: rewards, enabled: true }
           - { id: requests, enabled: false }
           - { id: clan_war, enabled: false }
           - { id: ladder, enabled: true }
@@ -66,6 +67,18 @@ sections:
         max: 1440
         unit: min
         help: "Nur in der Lobby. 0 = nur beim Start und per Knopf."
+  - id: rewards
+    label: Belohnungen einsammeln
+    icon: check
+    description: "Sammelt Pass-, Kronen- und Event-Belohnungen zwischen zwei Spielen ein. Kauft nie etwas."
+    collapsed: true
+    fields:
+      - key: rewards.aktiv
+        type: toggle
+        label: Belohnungen automatisch einsammeln
+        default: false
+        help: "An: Pass Royale, Kronen-Belohnungen, Events und der Pokal-Pfad werden zwischen zwei Spielen abgeholt. Gilt sofort, auch mit Just Play. Ist das Inventar voll, wird der Rest in Juwelen umgewandelt. „Wähle eine Belohnung“ bleibt für dich liegen. Kaufangebote werden nie angetippt."
+      - { key: rewards.intervall_h, type: number, label: Nachsehen alle, default: 4, min: 1, max: 24, unit: h }
   - id: requests
     label: Karten anfordern
     icon: chat
@@ -178,4 +191,4 @@ sections:
         disabled_if:
           field: sicherheit._gesperrt
           truthy: false
-        help: "Nie Gems ausgeben, nie etwas kaufen, nie Pass-Belohnungen abholen · Geschützte Accounts: nie Ladder-Spiele (nur Merge-Modus, Clan-Krieg mit freien Decks, Anfragen) · Unter der Pokal-Untergrenze des Accounts (config.local.json) keine Ladder-Spiele · „Ein anderes Gerät verbindet sich“: nie „Neu laden“ tippen · Startet sich nie selbst und keine anderen Accounts; STOP beendet nur den Bot – Spiel und Emulator bleiben offen · Ausgeschlossene MuMu-Instanzen werden nie angefasst; CPU/GPU höchstens 80 %"
+        help: "Nie Gems ausgeben, nie etwas kaufen; Pass-, Kronen- und Event-Belohnungen nur mit eingeschaltetem Knopf · Geschützte Accounts: nie Ladder-Spiele (nur Merge-Modus, Clan-Krieg mit freien Decks, Anfragen) · Unter der Pokal-Untergrenze des Accounts (config.local.json) keine Ladder-Spiele · „Ein anderes Gerät verbindet sich“: nie „Neu laden“ tippen · Startet sich nie selbst und keine anderen Accounts; STOP beendet nur den Bot – Spiel und Emulator bleiben offen · Ausgeschlossene MuMu-Instanzen werden nie angefasst; CPU/GPU höchstens 80 %"

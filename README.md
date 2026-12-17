@@ -13,16 +13,17 @@ A bot for Clash Royale on MuMu Player. It plays ladder matches and the Merge Tac
 ## What it does
 
 - **Ladder.** Plays ranked matches with a deck from the config. It reads hand cards, elixir, tower HP and the troops on the field, then picks a card and a tile.
-- **Merge Tactics.** Plays the Merge Tactics mode: buys, merges, places and swaps units, and learns after every game which units and moves cost the fewest lives.
+- **Merge Tactics.** Plays the Merge Tactics mode (season 12): buys, merges, places and swaps units, sells for elixir and claims the ruler quest rewards. A planner values the whole position before every buy, and the bot learns after every game.
 - **One mode per account.** `ladder`, `merge` or `off`, set in `config.local.json` or in the dashboard. Accounts marked `protected` never play ladder, whatever the mode says.
 - **Clan war.** Plays the free war battles at a safe point in the lobby. A dashboard button runs all accounts one after another and closes the game afterwards. Off by default.
 - **Card requests.** Requests a card in the clan chat when the game allows it. Off by default.
+- **Free rewards.** Collects Pass Royale, crown, event and trophy road rewards between two merge games. Rewards where you have to choose stay for you. If the inventory is full, the game turns the surplus into gems. Off by default, with a switch per account.
 - **Dashboard control.** Start and stop, live image, log, flow graph, history and every setting per account.
-- **Never spends.** The code has no purchase logic: no gems, no shop, no pass rewards. Nothing starts until you press Start.
+- **Never spends.** The code has no purchase logic: no gems, no shop, no offers. Nothing starts until you press Start.
 
 ## How it works
 
-The bot reads the emulator screen, works out which screen it is on, decides and taps through ADB. Matches use a fast frame straight from the MuMu renderer; menus and the lobby use `adb screencap`.
+The bot reads the emulator screen, works out which screen it is on, decides and taps. Matches use a fast frame straight from the MuMu renderer; menus and the lobby use `adb screencap`.
 
 ### What it sees
 
@@ -79,7 +80,7 @@ The bot reads the emulator screen, works out which screen it is on, decides and 
 2. Collect orbs, then move bench units to the board while there is room.
 3. Place equipment by its effect.
 4. Swap a stronger bench unit for the weakest unit on the board.
-5. Buy by a strength score (cost × 2^(stars−1) + learned unit value + boss and trait bonus). Units are sold only when a slot or elixir is needed.
+5. Buy what improves the whole position most: stars, active traits, pairs that can still merge and the elixir left. Units that help least are sold to pay for it.
 6. Before the battle starts, place the units in rows: melee in front, ranged behind.
 7. After the game, store the placement and update the unit values and strategy parameters.
 
@@ -93,8 +94,8 @@ The bot reads the emulator screen, works out which screen it is on, decides and 
 | Vision | OpenCV template matching, colour masks, Ultralytics YOLO with the KataCR weights |
 | Text | EasyOCR for tower HP and trophies |
 | Ladder decisions | counter rules (building vs. building targeters, splash vs. swarms, anti-air vs. air) plus a small policy net trained with REINFORCE |
-| Merge decisions | Thompson sampling per strategy parameter, Bayesian unit values, ridge regression on buy and sell actions vs. lives lost |
-| Input | ADB taps and swipes, one Android user per account inside a shared MuMu instance |
+| Merge decisions | planner that scores every possible buy and sale for the current position, Thompson sampling per strategy parameter, Bayesian unit values, ridge regression on buy and sell actions vs. lives lost |
+| Input | ADB taps and swipes; in merge rounds direct touch through the MuMu interface (about 30 ms per tap). One Android user per account inside a shared MuMu instance |
 | Load | detection pauses outside matches; the bot slows down above a set CPU/GPU load (80 % at most) |
 
 ## Install
@@ -154,6 +155,7 @@ Accounts live in `config.local.json` next to `main.py` (git ignores it; `config.
 | `accounts[].ladder.card_costs` | `{}` | elixir costs for cards missing from the built-in table |
 | `accounts[].ladder.trophy_goal` / `trophy_floor` | `0` | stop at the goal, pause below the floor (0 = off) |
 | `accounts[].merge.hero` | empty | the hero you play with in merge mode; only `spirit_empress` changes behaviour (+1 elixir per merge) |
+| `accounts[].merge.unit_levels` | `{}` | your card levels by the bot's German unit names, e.g. `{"Ritter": 9, "Riese": 11}`; the planner rates higher levels a little better |
 
 In the dashboard, under **Custom**:
 
@@ -164,6 +166,7 @@ In the dashboard, under **Custom**:
 | `allgemein.lastgrenze` | `80` | CPU/GPU load in percent above which the bot slows down (80 at most) |
 | `clan_war.aktiv` | `false` | play free clan war battles |
 | `requests.aktiv` | `false` | request cards |
+| `rewards.aktiv` | `false` | collect free rewards between two merge games; from Bot Control Center 1.3.0 also a switch in the account header |
 | `training.ergebnis_training` | `true` | update the ladder policy after each match |
 
 ## Project structure
@@ -173,7 +176,7 @@ card-arena-bot/
 ├─ main.py          entry point (bot run, --publish, --discover, --dry-run, --aktion clankrieg)
 ├─ publish.py       builds manifest, settings schema and presets for the dashboard
 ├─ core/            shared parts: accounts and modes, device, flow, runtime, clan war run
-├─ modules/         one file per mode: ladder, merge, clan_war, requests, training
+├─ modules/         one file per mode: ladder, merge, clan_war, requests, rewards, training
 ├─ engine/ladder/   ladder engine: capture, recognition, detector, tactics, policy net
 ├─ engine/merge/    merge engine: board model, shop, learning model, fast frame
 ├─ discovery/       finds accounts on the emulator (read-only)

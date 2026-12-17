@@ -47,8 +47,6 @@ BEOBACHTETE_NENNER = {
     ("Epic", 6): 2,
 }
 
-# From this template score a card field counts as recognised. Measured: correct cards 0.57-0.92,
-# other cards at most 0.32.
 VORLAGE_SCHWELLE = 0.45
 
 # voting: three crops x three scales for the level, two x two for the bar (measured, see above)
@@ -67,7 +65,7 @@ def feld(i: int) -> tuple[int, int, int, int]:
 
 
 def _ocr():
-    from .pokale import _ocr as leser  # the same CPU reader as for trophies
+    from .pokale import _ocr as leser
     return leser()
 
 

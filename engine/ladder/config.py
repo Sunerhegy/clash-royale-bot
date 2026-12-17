@@ -183,11 +183,6 @@ CARD_COSTS = {
     "the_log": 2,
 }
 
-# ---------------------------------------------------------------------------
-# Default deck (read from the battle deck screen of every profile, not guessed)
-# ---------------------------------------------------------------------------
-# Average cost 3.4. Only templates of deck cards belong in data/card_templates/ (others are kept elsewhere),
-# so detection never offers a card that is not in the hand.
 DECK_KARTEN = [
     "hog_rider", "cannon", "archer", "musketeer",
     "fireball", "skeleton", "elite_barbarians_evo", "zap",
@@ -212,11 +207,6 @@ DECK_3_MISCH = [
 # Cycle deck variant (DECK_26).
 DECK_JE_ACCOUNT = {_slot(k): list(_lad(k).get("deck") or DECK_BISHER) for k in _LADDER}
 
-# More of one strong card on selected slots (ladder.more_elite_barbarians, see taktik._eb_mehr):
-#   - rule 2 (that card only for defence) and 3 (win condition before it in the counter) off,
-#   - in the counter push it goes before the win condition (the defenders follow as support),
-#   - out of nothing it leads from EB_MEHR_AB elixir (double elixir: -1), otherwise the win condition stays first.
-# Measure: karte=elite_barbarians_evo per match in the ladder log, trophies before/after.
 EB_MEHR_SLOTS = ("1", "2")
 # 9.0 almost never fired (the bot plays from threshold 7) -> 7.0 (double elixir 6.0).
 EB_MEHR_AB = 7.0
@@ -652,15 +642,6 @@ FEUERBALL_VERSUCH = ("alt",)
 # Metric: crowns and tower damage per match, wins.
 LOG_ZYKLUS_VERSUCH = ("log", "alt")
 
-# EXPERIMENT: PUSH PLAN (cycle deck, plan "golem_hog").
-# The win condition almost always walked ALONE (only 5 of ~190 got support within 3 s, because the 7.0 elixir threshold
-# blocked every follow-up move), and the tank was wasted "for cycling" 121 times in 52 games.
-# Arm "plan": tank on the win-condition tile, 1.0 s later the win condition, 0.4 s after that a cheap support card
-# (optional); the follow-up steps bypass the elixir threshold. The tank is never cycled anymore.
-# Arm every FOUR matches ((episode // 4) % 2), independent of the other experiments.
-# Only on the accounts in PUSH_PLAN_KONTEN (decks with both cards).
-# Only "plan": the old arm was measured already (1 win in 46 games); playing it in every other block would only cost
-# trophies. Comparison before/after; "alt" stays as the way back: PUSH_PLAN_VERSUCH = ("plan", "alt").
 PUSH_PLAN_VERSUCH = ("plan",)
 PUSH_PLAN_KONTEN = tuple(s for s, deck in DECK_JE_ACCOUNT.items() if {"hog_rider", "ice_golem"} <= set(deck))
 

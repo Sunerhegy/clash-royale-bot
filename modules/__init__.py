@@ -76,9 +76,11 @@ class Modul:
     art = "modus"
     position = 100
     standard_an = True
+    immer_dabei = False  # True: runs even if a saved order does not list it (the module has its own switch)
     settings: list[dict] = []
     metrics: list[dict] = []
     force_tasks: list[dict] = []
+    quick_toggles: list[dict] = []  # [{key, label, description}] switch in the account header of the dashboard
     loop_nodes: list[dict] = []
 
     # ------------------------------------------------------------------ description

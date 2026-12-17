@@ -1,15 +1,8 @@
-"""Learning buy advisor of the merge AI.
-
-Unit values and bandit knobs were already learned, but which KIND of buy/sell helps in which phase was fixed by
-hand rules. This learner estimates that from the own games and retrains after EVERY game:
-- Every round is one observation: actions of the placement phase (buy per reason, sell, swap, cycle ...)
-  -> lives lost in the following battle (goal: as few as possible).
-- Ridge regression with controls (phase, lives, test account, empty slots). Result per feature: effect in lives
+"""Learning buy advisor of the merge AI. Unit values and bandit knobs were already learned, but which KIND of buy/sell helps in which phase was fixed by
+hand rules. Result per feature: effect in lives
   and uncertainty (standard error).
 - Live (Thompson sampling): per game every effect is drawn once from N(value, SE). Certain effects act strongly,
-  uncertain ones scatter -> the AI keeps exploring instead of always doing the same.
-Data: runtime/data/merge/ki/spiele.jsonl (appended by ki_modell after every game).
-Weights: runtime/data/merge/ki/kauf_lerner.json
+  uncertain ones scatter -> the AI keeps exploring instead of always doing the same. Data: runtime/data/merge/ki/spiele.jsonl (appended by ki_modell after every game). Weights: runtime/data/merge/ki/kauf_lerner.json
 """
 from __future__ import annotations
 

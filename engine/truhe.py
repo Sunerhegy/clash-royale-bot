@@ -1,9 +1,6 @@
-"""Tap through the lucky chest after a match quickly.
-
-After war matches a lucky chest appears (stars on top, question-mark coins below, blue/orange/purple/rainbow
+"""Tap through the lucky chest after a match quickly. After war matches a lucky chest appears (stars on top, question-mark coins below, blue/orange/purple/rainbow
 background). Unhandled, the ladder bot treated it as unknown and pressed back/X for ~60 s. The chest looks the
-same in every colour -> greyscale template match at several scales.
-Measured (540x960): 21 chest frames 0.52-0.78, 1500 other frames (lobby, match, result, cards) at most 0.38.
+same in every colour -> greyscale template match at several scales. Measured (540x960):
 """
 from __future__ import annotations
 
